@@ -1,0 +1,2802 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Alteryx → Snowflake Mapper | Snowflake</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+/* ============================================================
+   SHARED STYLES — brand color tokens injected by build.py
+   Replace #29B5E8, #11567F, #29B5E8, etc.
+   ============================================================ */
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: 'Segoe UI', Inter, system-ui, sans-serif;
+  background: #F3F4F6; color: #333333; min-height: 100vh;
+  scrollbar-width: thin; scrollbar-color: #D1D5DB #F3F4F6;
+}
+
+/* ---- Header ---- */
+.header { background: #29B5E8; border-bottom: 3px solid #11567F; padding: 12px 24px; display: flex; align-items: center; gap: 20px; }
+.logo-wrap { display: flex; align-items: center; gap: 14px; flex-shrink: 0; }
+.logo-img { height: 38px; width: auto; }
+.logo-divider { width: 1px; height: 28px; background: rgba(255,255,255,0.3); }
+.logo-text { font-size: 15px; font-weight: 600; color: #FFFFFF; white-space: nowrap; letter-spacing: 0.01em; }
+.logo-text span { color: rgba(255,255,255,0.65); font-weight: 400; }
+.logo-byline { font-size: 11px; color: rgba(255,255,255,0.45); font-weight: 400; margin-top: 2px; letter-spacing: 0.02em; }
+.logo-byline strong { color: rgba(255,255,255,0.75); font-weight: 600; }
+.config-row { display: flex; gap: 10px; flex: 1; flex-wrap: wrap; align-items: center; }
+.config-row input { background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.25); color: #FFFFFF; padding: 6px 10px; border-radius: 5px; font-size: 12px; width: 150px; font-family: inherit; }
+.config-row input::placeholder { color: rgba(255,255,255,0.5); }
+.config-row input:focus { outline: none; border-color: rgba(255,255,255,0.6); background: rgba(255,255,255,0.18); }
+.config-row label { font-size: 11px; color: rgba(255,255,255,0.7); margin-right: 2px; }
+.header-actions { display: flex; gap: 8px; margin-left: auto; flex-shrink: 0; }
+
+/* ---- Tabs ---- */
+.tabs { background: #FFFFFF; border-bottom: 1px solid #D1D5DB; display: flex; padding: 0 24px; overflow-x: auto; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+.tab { padding: 13px 20px; font-size: 13px; cursor: pointer; border-bottom: 3px solid transparent; color: #6B7280; white-space: nowrap; transition: all 0.2s; display: flex; align-items: center; gap: 6px; font-family: inherit; }
+.tab:hover { color: #29B5E8; }
+.tab.active { color: #29B5E8; border-bottom-color: #29B5E8; font-weight: 600; }
+.tab .badge { background: #E5E7EB; color: #6B7280; font-size: 10px; padding: 2px 7px; border-radius: 10px; font-weight: 600; }
+.tab.active .badge { background: #DBEAFE; color: #11567F; }
+
+/* ---- Main content ---- */
+.content { padding: 24px; max-width: 1600px; margin: 0 auto; }
+.panel { display: none; }
+.panel.active { display: block; }
+
+/* ---- Upload zone ---- */
+.drop-zone { border: 2px dashed #D1D5DB; border-radius: 10px; padding: 48px; text-align: center; transition: all 0.2s; cursor: pointer; background: #FFFFFF; }
+.drop-zone:hover, .drop-zone.drag-over { border-color: #11567F; background: #EFF6FF; }
+.drop-zone .icon { font-size: 48px; margin-bottom: 16px; }
+.drop-zone h3 { font-size: 18px; color: #29B5E8; margin-bottom: 8px; font-weight: 600; }
+.drop-zone p { color: #6B7280; font-size: 13px; }
+.drop-zone .file-types { display: flex; gap: 8px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
+.file-type-tag { background: #F3F4F6; border: 1px solid #D1D5DB; color: #333333; padding: 4px 12px; border-radius: 20px; font-size: 11px; font-family: 'Courier New', monospace; }
+
+/* ---- File list ---- */
+.file-list { margin-top: 20px; display: flex; flex-direction: column; gap: 8px; }
+.file-item { background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 8px; padding: 12px 16px; display: flex; align-items: center; gap: 12px; }
+.file-item.parsed { border-left: 3px solid #36A594; }
+.file-item.error { border-left: 3px solid #DC2626; }
+.file-item .file-icon { font-size: 20px; }
+.file-item .file-info { flex: 1; }
+.file-item .file-name { font-size: 13px; font-weight: 600; color: #333333; }
+.file-item .file-meta { font-size: 11px; color: #6B7280; margin-top: 2px; }
+.file-item .file-stats { display: flex; gap: 8px; flex-wrap: wrap; }
+.stat-chip { background: #F3F4F6; border: 1px solid #D1D5DB; padding: 2px 8px; border-radius: 12px; font-size: 10px; color: #6B7280; font-weight: 500; }
+.stat-chip.highlight { background: #EFF6FF; border-color: #BFDBFE; color: #11567F; }
+
+/* ---- Stats grid ---- */
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 24px; }
+.stat-card { background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 10px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+.stat-card .value { font-size: 28px; font-weight: 700; color: #29B5E8; }
+.stat-card .label { font-size: 12px; color: #6B7280; margin-top: 4px; }
+.stat-card.bronze .value { color: #B45309; }
+.stat-card.silver .value { color: #6B7280; }
+.stat-card.gold   .value { color: #B45309; }
+.stat-card.macro  .value { color: #7C3AED; }
+.stat-card.conflict  .value { color: #DC2626; }
+.stat-card.quarantine .value { color: #D97706; }
+
+/* ---- Source catalog ---- */
+.source-table { background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 10px; margin-bottom: 12px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
+.source-table-header { padding: 14px 16px; display: flex; align-items: center; gap: 12px; cursor: pointer; transition: background 0.15s; }
+.source-table-header:hover { background: #F9FAFB; }
+.source-table-name { font-size: 14px; font-weight: 600; color: #29B5E8; font-family: 'Courier New', monospace; flex: 1; }
+.source-table-body { border-top: 1px solid #E5E7EB; padding: 16px; display: none; background: #FAFAFA; }
+.source-table-body.open { display: block; }
+.field-list { display: flex; flex-direction: column; gap: 4px; }
+.field-row { display: flex; align-items: center; gap: 10px; padding: 5px 8px; border-radius: 6px; font-size: 12px; }
+.field-row:nth-child(even) { background: #F3F4F6; }
+.field-name { font-family: 'Courier New', monospace; color: #29B5E8; width: 200px; flex-shrink: 0; }
+.field-type { color: #36A594; width: 150px; flex-shrink: 0; font-family: 'Courier New', monospace; font-size: 11px; font-weight: 600; }
+.field-source { color: #6B7280; font-size: 11px; flex: 1; }
+.conflict-badge { background: #FEE2E2; color: #DC2626; padding: 1px 6px; border-radius: 4px; font-size: 10px; margin-left: 4px; font-weight: 600; border: 1px solid #FECACA; }
+.workflow-tags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px; }
+.workflow-tag { background: #EFF6FF; border: 1px solid #BFDBFE; color: #11567F; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 500; }
+.macro-tag { background: #F5F3FF; border: 1px solid #DDD6FE; color: #7C3AED; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 500; }
+.quarantine-tag { background: #FFFBEB; border: 1px solid #FCD34D; color: #92400E; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 500; }
+
+/* ---- Transformation map ---- */
+.transform-card { background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 10px; margin-bottom: 12px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
+.transform-header { padding: 14px 16px; display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.transform-header:hover { background: #F9FAFB; }
+.transform-body { border-top: 1px solid #E5E7EB; padding: 16px; display: none; background: #FAFAFA; }
+.transform-body.open { display: block; }
+.join-list, .formula-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+.join-row { background: #F3F4F6; border: 1px solid #E5E7EB; border-radius: 6px; padding: 10px 12px; font-size: 12px; }
+.join-keys { display: flex; align-items: center; gap: 8px; font-family: 'Courier New', monospace; }
+.join-arrow { color: #11567F; font-weight: 700; }
+.formula-row { background: #F3F4F6; border: 1px solid #E5E7EB; border-radius: 6px; padding: 8px 12px; font-size: 12px; display: flex; gap: 12px; }
+.formula-field { font-family: 'Courier New', monospace; color: #36A594; width: 180px; flex-shrink: 0; font-weight: 600; }
+.formula-expr { font-family: 'Courier New', monospace; color: #333333; flex: 1; word-break: break-all; }
+.section-label { font-size: 11px; font-weight: 700; color: #6B7280; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px; }
+
+/* ---- SQL Preview ---- */
+.sql-preview { background: #1E293B; border: 1px solid #334155; border-radius: 8px; padding: 16px; font-family: 'Courier New', monospace; font-size: 12px; color: #E2E8F0; overflow-x: auto; white-space: pre; line-height: 1.6; max-height: 400px; overflow-y: auto; }
+
+/* ---- Buttons ---- */
+.btn { padding: 8px 16px; border-radius: 6px; font-size: 13px; cursor: pointer; border: none; font-weight: 600; transition: all 0.15s; display: inline-flex; align-items: center; gap: 6px; font-family: inherit; }
+.btn-primary { background: #29B5E8; color: #FFFFFF; }
+.btn-primary:hover { background: #11567F; }
+.btn-secondary { background: #F3F4F6; color: #333333; border: 1px solid #D1D5DB; }
+.btn-secondary:hover { background: #E5E7EB; }
+.btn-success  { background: #36A594; color: #FFFFFF; }
+.btn-success:hover  { background: #2d8a7b; }
+.btn-warning  { background: #B45309; color: #FFFFFF; }
+.btn-warning:hover  { background: #92400e; }
+.btn-danger   { background: #DC2626; color: #FFFFFF; }
+.btn-danger:hover   { background: #B91C1C; }
+.btn-ghost { background: rgba(255,255,255,0.12); color: #FFFFFF; border: 1px solid rgba(255,255,255,0.25); }
+.btn-ghost:hover { background: rgba(255,255,255,0.22); }
+.btn-sm   { padding: 5px 10px; font-size: 11px; }
+.btn-icon { padding: 6px 8px; }
+
+/* ---- Alert banners ---- */
+.conflict-alert  { background: #FEF2F2; border: 1px solid #FECACA; border-left: 4px solid #DC2626; border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; font-size: 12px; color: #991B1B; }
+.macro-alert     { background: #F5F3FF; border: 1px solid #DDD6FE; border-left: 4px solid #7C3AED; border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; font-size: 12px; color: #5B21B6; }
+.info-alert      { background: #EFF6FF; border: 1px solid #BFDBFE; border-left: 4px solid #11567F; border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; font-size: 12px; color: #1E40AF; }
+.quarantine-alert { background: #FFFBEB; border: 1px solid #FCD34D; border-left: 4px solid #D97706; border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; font-size: 12px; color: #92400E; }
+
+/* ---- Export panel ---- */
+.export-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-bottom: 24px; }
+.export-card { background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 10px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+.export-card h3 { font-size: 15px; font-weight: 700; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+.export-card p { font-size: 12px; color: #6B7280; margin-bottom: 16px; line-height: 1.5; }
+.export-files { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
+.export-file { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #6B7280; padding: 6px 8px; background: #F3F4F6; border-radius: 4px; border: 1px solid #E5E7EB; }
+.export-file span { font-family: 'Courier New', monospace; color: #11567F; font-weight: 600; }
+
+/* ---- Section headers ---- */
+.section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.section-title { font-size: 16px; font-weight: 700; color: #29B5E8; display: flex; align-items: center; gap: 8px; }
+.section-actions { display: flex; gap: 8px; }
+
+/* ---- Empty state ---- */
+.empty-state { text-align: center; padding: 48px; color: #9CA3AF; }
+.empty-state .icon { font-size: 40px; margin-bottom: 12px; }
+.empty-state p { font-size: 14px; }
+
+/* ---- Accordion toggle ---- */
+.toggle-icon { font-size: 12px; color: #9CA3AF; transition: transform 0.2s; }
+.toggle-icon.open { transform: rotate(90deg); }
+
+/* ---- Progress ---- */
+.progress-bar { height: 3px; background: #E5E7EB; border-radius: 2px; overflow: hidden; margin-top: 8px; }
+.progress-fill { height: 100%; background: linear-gradient(90deg, #29B5E8, #11567F); border-radius: 2px; transition: width 0.3s; }
+
+/* ---- Scrollbar ---- */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: #F3F4F6; }
+::-webkit-scrollbar-thumb { background: #D1D5DB; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #9CA3AF; }
+
+/* ---- Site footer ---- */
+.site-footer { background: #11567F; border-top: 1px solid #0d4468; padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 48px; }
+.site-footer .footer-left { font-size: 12px; color: rgba(255,255,255,0.45); display: flex; align-items: center; gap: 16px; }
+.site-footer .footer-left strong { color: rgba(255,255,255,0.75); font-weight: 600; }
+.site-footer .footer-left a { color: #29B5E8; text-decoration: none; font-weight: 500; }
+.site-footer .footer-left a:hover { text-decoration: underline; }
+.site-footer .footer-divider { color: rgba(255,255,255,0.2); }
+.site-footer .footer-right { font-size: 11px; color: rgba(255,255,255,0.3); }
+
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div class="logo-wrap">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#FFFFFF" class="logo-img" style="height:38px;width:auto"><path d="M9.86 15.298l13.008 7.8a3.72 3.72 0 0 0 4.589-.601 4.01 4.01 0 0 0 1.227-2.908V3.956a3.81 3.81 0 0 0-1.861-3.42 3.81 3.81 0 0 0-3.893 0 3.81 3.81 0 0 0-1.861 3.42v8.896l-7.387-4.43a3.79 3.79 0 0 0-2.922-.4c-.986.265-1.818.94-2.3 1.844-1.057 1.9-.44 4.28 1.4 5.422m31.27 7.8l13.008-7.8c1.84-1.143 2.458-3.533 1.4-5.424a3.75 3.75 0 0 0-5.22-1.452l-7.3 4.37v-8.84a3.81 3.81 0 1 0-7.615 0v15.323a4.08 4.08 0 0 0 .494 2.367c.482.903 1.314 1.57 2.3 1.844a3.71 3.71 0 0 0 2.922-.4M29.552 31.97c.013-.25.108-.5.272-.68l1.52-1.58a1.06 1.06 0 0 1 .658-.282h.057a1.05 1.05 0 0 1 .656.282l1.52 1.58a1.12 1.12 0 0 1 .272.681v.06a1.13 1.13 0 0 1-.272.683l-1.52 1.58a1.04 1.04 0 0 1-.656.284h-.057c-.246-.014-.48-.115-.658-.284l-1.52-1.58a1.13 1.13 0 0 1-.272-.683zm-4.604-.65v1.364a1.54 1.54 0 0 0 .372.93l5.16 5.357a1.42 1.42 0 0 0 .895.386h1.312a1.42 1.42 0 0 0 .895-.386l5.16-5.357a1.54 1.54 0 0 0 .372-.93V31.32a1.54 1.54 0 0 0-.372-.93l-5.16-5.357a1.42 1.42 0 0 0-.895-.386h-1.312a1.42 1.42 0 0 0-.895.386L25.32 30.4a1.55 1.55 0 0 0-.372.93M3.13 27.62l7.365 4.417L3.13 36.45a4.06 4.06 0 0 0-1.399 5.424 3.75 3.75 0 0 0 2.3 1.844c.986.274 2.042.133 2.922-.392l13.008-7.8c1.2-.762 1.9-2.078 1.9-3.492a4.16 4.16 0 0 0-1.9-3.492l-13.008-7.8a3.79 3.79 0 0 0-2.922-.4c-.986.265-1.818.94-2.3 1.844-1.057 1.9-.44 4.278 1.4 5.422m38.995 4.442a4 4 0 0 0 1.91 3.477l13 7.8c.88.524 1.934.666 2.92.392s1.817-.94 2.3-1.843a4.05 4.05 0 0 0-1.4-5.424L53.5 32.038l7.365-4.417c1.84-1.143 2.457-3.53 1.4-5.422a3.74 3.74 0 0 0-2.3-1.844c-.987-.274-2.042-.134-2.92.4l-13 7.8a4 4 0 0 0-1.91 3.507M25.48 40.508a3.7 3.7 0 0 0-2.611.464l-13.008 7.8c-1.84 1.143-2.456 3.53-1.4 5.422.483.903 1.314 1.57 2.3 1.843a3.75 3.75 0 0 0 2.922-.392l7.387-4.43v8.83a3.81 3.81 0 1 0 7.614 0V44.4a3.91 3.91 0 0 0-3.205-3.903m28.66 8.276l-13.008-7.8a3.75 3.75 0 0 0-2.922-.392 3.74 3.74 0 0 0-2.3 1.843 4.09 4.09 0 0 0-.494 2.37v15.25a3.81 3.81 0 1 0 7.614 0V51.28l7.287 4.37a3.79 3.79 0 0 0 2.922.4c.986-.265 1.818-.94 2.3-1.844 1.057-1.9.44-4.28-1.4-5.422"/></svg>
+    <div class="logo-divider"></div>
+    <div>
+      <div class="logo-text">Alteryx <span>→</span> Snowflake Mapper</div>
+      <div class="logo-byline">by <strong>Resultant</strong> &mdash; Snowflake Select Partner</div>
+    </div>
+  </div>
+  <div class="config-row">
+    <div><label>Client</label><input type="text" id="cfg-client" placeholder="Client Name" value=""></div>
+    <div><label>Database</label><input type="text" id="cfg-database" placeholder="DATABASE_DW" value="CLIENT_DW"></div>
+    <div><label>Source System</label><input type="text" id="cfg-source" placeholder="e.g. SAP, ticketing, POS" value=""></div>
+    <div><label>Bronze</label><input type="text" id="cfg-bronze" placeholder="bronze" value="bronze" style="width:90px"></div>
+    <div><label>Silver</label><input type="text" id="cfg-silver" placeholder="silver" value="silver" style="width:90px"></div>
+    <div><label>Gold</label><input type="text" id="cfg-gold" placeholder="gold" value="gold" style="width:90px"></div>
+  </div>
+  <div class="header-actions">
+    <button class="btn btn-ghost btn-sm" onclick="saveSession()">💾 Save Session</button>
+    <button class="btn btn-ghost btn-sm" onclick="loadSessionFile()">📂 Load Session</button>
+    <button class="btn btn-danger btn-sm" onclick="clearSession()">🗑 Clear</button>
+    <input type="file" id="session-file-input" accept=".json" style="display:none" onchange="loadSessionFromFile(event)">
+  </div>
+</div>
+
+<!-- Tabs -->
+<div class="tabs">
+  <div class="tab active" onclick="showTab('upload')" id="tab-upload">📁 Upload &amp; Parse <span class="badge" id="badge-files">0</span></div>
+  <div class="tab" onclick="showTab('catalog')" id="tab-catalog">🥉 Source Catalog <span class="badge" id="badge-sources">0</span></div>
+  <div class="tab" onclick="showTab('transforms')" id="tab-transforms">🥈 Transformations <span class="badge" id="badge-transforms">0</span></div>
+  <div class="tab" onclick="showTab('metrics')" id="tab-metrics">🥇 Aggregations <span class="badge" id="badge-metrics">0</span></div>
+  <div class="tab" onclick="showTab('export')" id="tab-export">⬇️ Export SQL</div>
+</div>
+
+<div class="content">
+
+  <!-- UPLOAD PANEL -->
+  <div class="panel active" id="panel-upload">
+    <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+      <div class="icon">📂</div>
+      <h3>Drop Alteryx Files Here</h3>
+      <p>Upload workflows and macros together — cross-workflow sources will be automatically consolidated</p>
+      <div class="file-types">
+        <span class="file-type-tag">.yxmd — Workflow</span>
+        <span class="file-type-tag">.yxmc — Macro</span>
+        <span class="file-type-tag">.yxwz — App</span>
+      </div>
+    </div>
+    <input type="file" id="file-input" multiple accept=".yxmd,.yxmc,.yxwz" style="display:none" onchange="handleFiles(event)">
+    <div id="file-list" class="file-list"></div>
+    <div id="upload-stats" style="display:none; margin-top:20px;">
+      <div class="stats-grid">
+        <div class="stat-card"><div class="value" id="stat-workflows">0</div><div class="label">Workflows / Macros</div></div>
+        <div class="stat-card bronze"><div class="value" id="stat-sources">0</div><div class="label">Unique Source Tables</div></div>
+        <div class="stat-card"><div class="value" id="stat-joins">0</div><div class="label">Total Joins</div></div>
+        <div class="stat-card"><div class="value" id="stat-formulas">0</div><div class="label">Formula Fields</div></div>
+        <div class="stat-card gold"><div class="value" id="stat-aggs">0</div><div class="label">Aggregations</div></div>
+        <div class="stat-card macro"><div class="value" id="stat-macros">0</div><div class="label">Macro References</div></div>
+        <div class="stat-card conflict"><div class="value" id="stat-conflicts">0</div><div class="label">Field Conflicts</div></div>
+        <div class="stat-card"><div class="value" id="stat-merged">0</div><div class="label">Auto-Merged Tables</div></div>
+        <div class="stat-card quarantine"><div class="value" id="stat-quarantined">0</div><div class="label">Quarantined Sources</div></div>
+      </div>
+      <div id="quarantine-warning" class="quarantine-alert" style="display:none">⚠️ <strong>Sources quarantined:</strong> <span id="quarantine-list"></span></div>
+      <div id="macro-warning" class="macro-alert" style="display:none">⚗️ <strong>Macro files referenced but not loaded:</strong> <span id="macro-missing-list"></span></div>
+      <div id="conflict-warning" class="conflict-alert" style="display:none">⚠️ <strong>Field type conflicts detected.</strong> Review Source Catalog.</div>
+    </div>
+  </div>
+
+  <!-- SOURCE CATALOG PANEL -->
+  <div class="panel" id="panel-catalog">
+    <div class="section-header">
+      <div class="section-title">🥉 Bronze Source Catalog — Deduplicated Across All Workflows</div>
+      <div class="section-actions">
+        <button class="btn btn-secondary btn-sm" onclick="expandAll('source')">Expand All</button>
+        <button class="btn btn-secondary btn-sm" onclick="collapseAll('source')">Collapse All</button>
+      </div>
+    </div>
+    <div class="info-alert">Sources appearing in multiple workflows are <strong>consolidated into a single Snowflake Bronze table</strong>. Fields are merged (union of all queries) and type conflicts are flagged for review.</div>
+    <div id="catalog-container"><div class="empty-state"><div class="icon">📂</div><p>Upload Alteryx files to populate the source catalog</p></div></div>
+  </div>
+
+  <!-- TRANSFORMATIONS PANEL -->
+  <div class="panel" id="panel-transforms">
+    <div class="section-header">
+      <div class="section-title">🥈 Transformation Map — Joins, Formulas &amp; Filters per Workflow</div>
+      <div class="section-actions">
+        <button class="btn btn-secondary btn-sm" onclick="expandAll('transform')">Expand All</button>
+        <button class="btn btn-secondary btn-sm" onclick="collapseAll('transform')">Collapse All</button>
+      </div>
+    </div>
+    <div class="info-alert">Each Alteryx workflow maps to a <strong>Snowflake Silver entity</strong>. Join logic, formula fields, and filters are translated to Snowflake SQL. Cross-workflow Silver entities can share Bronze sources.</div>
+    <div id="transforms-container"><div class="empty-state"><div class="icon">⚙️</div><p>Upload Alteryx files to populate transformation map</p></div></div>
+  </div>
+
+  <!-- AGGREGATIONS PANEL -->
+  <div class="panel" id="panel-metrics">
+    <div class="section-header"><div class="section-title">🥇 Business Aggregations — Gold Layer Metrics</div></div>
+    <div class="info-alert">Summarize tools across all workflows generate <strong>Snowflake Gold layer tables</strong>. Aggregations are grouped by workflow and labeled with their group-by dimensions and metric functions.</div>
+    <div id="metrics-container"><div class="empty-state"><div class="icon">📊</div><p>Upload Alteryx files to populate aggregations</p></div></div>
+  </div>
+
+  <!-- EXPORT PANEL -->
+  <div class="panel" id="panel-export">
+    <div class="section-header"><div class="section-title">⬇️ Export SQL — Snowflake SQL (Medallion Architecture)</div></div>
+    <div id="export-empty" class="empty-state" style="display:none"><div class="icon">📂</div><p>Upload and parse Alteryx files first</p></div>
+    <div id="export-content">
+      <div id="export-quarantine-note" class="quarantine-alert" style="display:none"></div>
+      <div class="export-grid">
+        <div class="export-card">
+          <h3 style="color:#B45309">🥉 Bronze Layer</h3>
+          <p>Raw source tables with audit columns. Uses <code>CREATE OR REPLACE TABLE</code> with Snowflake types: <code>VARCHAR</code>, <code>NUMBER</code>, <code>TIMESTAMP_NTZ</code>.</p>
+          <div class="export-files" id="export-bronze-files"></div>
+          <button class="btn btn-warning btn-sm" onclick="downloadLayer('bronze')">⬇️ Download Bronze SQL</button>
+        </div>
+        <div class="export-card">
+          <h3 style="color:#6B7280">🥈 Silver Layer</h3>
+          <p>Conformed transformation layer — joins, formulas, SCD Type 2. Includes Snowflake <code>MERGE</code> stored procedures and <code>DATABASE.SCHEMA.TABLE</code> references.</p>
+          <div class="export-files" id="export-silver-files"></div>
+          <button class="btn btn-secondary btn-sm" onclick="downloadLayer('silver')">⬇️ Download Silver SQL</button>
+        </div>
+        <div class="export-card">
+          <h3 style="color:#36A594">🥇 Gold Layer</h3>
+          <p>Snowflake business aggregations and KPI views (current-day, MTD, YTD). Includes <code>CLUSTER BY</code> hints for large tables.</p>
+          <div class="export-files" id="export-gold-files"></div>
+          <button class="btn btn-success btn-sm" onclick="downloadLayer('gold')">⬇️ Download Gold SQL</button>
+        </div>
+        <div class="export-card" id="export-card-metricviews" style="display:none">
+          <h3 style="color:#7C3AED">🧭 Metric Views</h3>
+          <p>Unity Catalog metric views, one per Gold entity: certified KPI definitions (YAML) that Genie, AI/BI dashboards, and SQL all read the same way. Ratio KPIs such as per cap are written as ratio of sums.</p>
+          <div class="export-files" id="export-metricview-files"></div>
+          <button class="btn btn-secondary btn-sm" onclick="downloadLayer('metricviews')">⬇️ Download Metric Views</button>
+        </div>
+      </div>
+      <div style="display:flex;gap:12px;margin-bottom:24px;">
+        <button class="btn btn-primary" onclick="downloadAllZip()">📦 Download All as ZIP</button>
+        <button class="btn btn-secondary" onclick="copyAllSQL()">📋 Copy All SQL</button>
+      </div>
+      <div class="section-title" style="margin-bottom:12px;">Preview</div>
+      <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+        <button class="btn btn-secondary btn-sm" onclick="previewLayer('bronze')">🥉 Bronze</button>
+        <button class="btn btn-secondary btn-sm" onclick="previewLayer('silver')">🥈 Silver</button>
+        <button class="btn btn-secondary btn-sm" onclick="previewLayer('gold')">🥇 Gold</button>
+        <button class="btn btn-secondary btn-sm" id="preview-btn-metricviews" style="display:none" onclick="previewLayer('metricviews')">🧭 Metric Views</button>
+      </div>
+      <div class="sql-preview" id="sql-preview-box">-- Select a layer above to preview generated SQL</div>
+    </div>
+  </div>
+
+</div><!-- /.content -->
+
+<script>
+// Platform constant — injected by build.py
+const PLATFORM   = 'snowflake';
+const SQL_CONFIG = {
+  "fieldQuote": "\"",
+  "useStoredProcedure": true,
+  "ddlSuffix": "",
+  "tblproperties": "",
+  "partitionBy": "",
+  "clusterByComment": true,
+  "optimizeZorder": false,
+  "namespaceKeyword": "DATABASE",
+  "useKeyword": "USE DATABASE",
+  "dateFormatFn": "TO_VARCHAR({arg}, {fmt})",
+  "dateFormatFmtStyle": "snowflake",
+  "auditTs": "TIMESTAMP_NTZ DEFAULT CURRENT_TIMESTAMP()",
+  "auditId": "VARCHAR(100)  DEFAULT UUID_STRING()",
+  "currentTimestamp": "CURRENT_TIMESTAMP()",
+  "currentDate": "CURRENT_DATE()",
+  "hashFn": "MD5",
+  "concatWsFn": "CONCAT_WS",
+  "toJsonFn": "MD5(s::VARCHAR)",
+  "rowHashExpr": "MD5(s::VARCHAR)",
+  "scdMergePattern": "stored_procedure",
+  "iifFn": "IFF",
+  "castStringFn": "CAST({arg} AS VARCHAR)",
+  "castNumberFn": "TRY_CAST({arg} AS NUMBER)",
+  "containsFn": "CONTAINS({col}, {val})",
+  "reportMonthFmt": "TO_VARCHAR(CURRENT_DATE(), 'YYYY-MM')",
+  "reportMonthFilter": "TO_VARCHAR(CURRENT_DATE(), 'YYYY-MM')",
+  "types": {
+    "V_WString": "VARCHAR({size})",
+    "V_String": "VARCHAR({size})",
+    "WString": "VARCHAR({size})",
+    "String": "VARCHAR({size})",
+    "FixedDecimal": "NUMBER({size},{scale})",
+    "Double": "FLOAT",
+    "Float": "FLOAT",
+    "Int64": "BIGINT",
+    "Int32": "INTEGER",
+    "Int16": "SMALLINT",
+    "Byte": "SMALLINT",
+    "Bool": "BOOLEAN",
+    "Date": "DATE",
+    "DateTime": "TIMESTAMP_NTZ",
+    "Time": "TIME",
+    "Blob": "VARIANT",
+    "SpatialObj": "GEOGRAPHY",
+    "_default": "VARCHAR(16777216)",
+    "_varcharMax": "16777216",
+    "_varcharDef": "16777216"
+  },
+  "aggResultTypes": {
+    "Sum": "NUMBER(38,4)",
+    "Avg": "NUMBER(38,4)",
+    "AvgNo0": "NUMBER(38,4)",
+    "Median": "NUMBER(38,4)",
+    "Count": "INTEGER",
+    "CountDistinct": "INTEGER",
+    "Min": "VARCHAR(255)",
+    "Max": "VARCHAR(255)",
+    "First": "VARCHAR(255)",
+    "Last": "VARCHAR(255)",
+    "Concat": "VARCHAR(16777216)",
+    "ConcatDistinct": "VARCHAR(16777216)",
+    "_default": "NUMBER(38,4)"
+  },
+  "aggFunctions": {
+    "Sum": "SUM",
+    "Avg": "AVG",
+    "AvgNo0": "AVG",
+    "Count": "COUNT",
+    "CountDistinct": "COUNT_DISTINCT",
+    "Min": "MIN",
+    "Max": "MAX",
+    "First": "FIRST_VALUE",
+    "Last": "LAST_VALUE",
+    "Median": "MEDIAN",
+    "Concat": "LISTAGG",
+    "ConcatDistinct": "LISTAGG",
+    "_default": "SUM"
+  },
+  "goldDimType": "VARCHAR(255)",
+  "goldDateType": "DATE",
+  "goldMonthType": "VARCHAR(7)",
+  "goldYearType": "INTEGER",
+  "goldTsType": "TIMESTAMP_NTZ DEFAULT CURRENT_TIMESTAMP()",
+  "tableCommentSyntax": "COMMENT = '{c}'",
+  "liquidClustering": false,
+  "metricViews": false
+};
+</script>
+<script>
+// =============================================================
+// PARSER — Alteryx XML
+// Platform-agnostic. No SQL dialect here.
+// =============================================================
+
+// XML DOM HELPERS
+// querySelector/querySelectorAll are unreliable on text/xml documents.
+// Use these wrappers throughout.
+function xmlFirst(el, tag) {
+  if (!el) return null;
+  const found = el.getElementsByTagName(tag);
+  return found.length > 0 ? found[0] : null;
+}
+function xmlAll(el, tag) {
+  if (!el) return [];
+  return Array.from(el.getElementsByTagName(tag));
+}
+
+// connections[] preserved for Phase 1.5 — DO NOT REMOVE
+function parseAlteryxFile(xmlString, filename) {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(xmlString, 'text/xml');
+  const isMacro = filename.toLowerCase().endsWith('.yxmc');
+  const result = {
+    filename, name: filename.replace(/\.(yxmd|yxmc|yxwz)$/i, ''), isMacro,
+    sources: [], joins: [], formulas: [], aggregations: [], filters: [],
+    selects: [], unions: [], macroRefs: [],
+    connections: [],  // DO NOT REMOVE — used by Phase 1.5 graph traversal
+    error: null
+  };
+  const parseError = doc.querySelector('parsererror');
+  if (parseError) { result.error = 'XML parse error — file may be corrupt'; return result; }
+
+  xmlAll(doc, 'Connection').forEach(conn => {
+    const origin = xmlFirst(conn, 'Origin');
+    const dest   = xmlFirst(conn, 'Destination');
+    if (origin && dest) {
+      result.connections.push({
+        fromId: origin.getAttribute('ToolID'), fromPort: origin.getAttribute('Connection') || '',
+        toId:   dest.getAttribute('ToolID'),   toPort:   dest.getAttribute('Connection') || ''
+      });
+    }
+  });
+
+  xmlAll(doc, 'Node').forEach(node => {
+    const toolId      = node.getAttribute('ToolID');
+    const guiSettings = xmlFirst(node, 'GuiSettings');
+    const plugin      = guiSettings ? (guiSettings.getAttribute('Plugin') || '') : '';
+    if (plugin.includes('DbFileInput') || plugin.includes('InputData') ||
+        plugin.includes('SAP.Table') || plugin.includes('SAPTable') ||
+        plugin.includes('ODBCInput') || plugin.includes('OleDbInput') ||
+        plugin.includes('MongoDbInput') || plugin.includes('GoogleBigQuery') ||
+        plugin.includes('SalesforceInput') || plugin.includes('SharePoint')) {
+      const src = parseDbInput(node, toolId); if (src) result.sources.push(src);
+    } else if (plugin.includes('Join')) {
+      result.joins.push(parseJoin(node, toolId));
+    } else if (plugin.includes('Formula') && !plugin.includes('Multi')) {
+      result.formulas.push(...parseFormula(node, toolId));
+    } else if (plugin.includes('MultiRowFormula') || plugin.includes('MultiFieldFormula')) {
+      result.formulas.push(...parseFormula(node, toolId));
+    } else if (plugin.includes('Summarize')) {
+      const agg = parseSummarize(node, toolId); if (agg) result.aggregations.push(agg);
+    } else if (plugin.includes('Filter')) {
+      result.filters.push(parseFilter(node, toolId));
+    } else if (plugin.includes('AlteryxSelect')) {
+      const sel = parseSelect(node, toolId); if (sel) result.selects.push(sel);
+    } else if (plugin.includes('Union')) {
+      result.unions.push({ toolId });
+    } else if (isMacroPlugin(plugin)) {
+      const macroRef = parseMacroRef(node, toolId); if (macroRef) result.macroRefs.push(macroRef);
+    }
+  });
+  return result;
+}
+
+function isMacroPlugin(plugin) {
+  return plugin.includes('Macro') || plugin.includes('AlteryxGuiToolkit.Questions') ||
+    (!plugin.includes('Alteryx') && !plugin.includes('Spatial') && plugin.length > 5 && plugin.includes('.'));
+}
+
+// Extract SAP connector metadata from ACSV2 KeyValueOfstringstring config format.
+// Returns { tableName, serverPrefix } or null if not a SAP connector.
+function parseSapConnectorConfig(config) {
+  const kvPairs = {};
+  xmlAll(config, 'KeyValueOfstringstring').forEach(kv => {
+    const keyEls = kv.getElementsByTagName('Key');
+    const valEls = kv.getElementsByTagName('Value');
+    if (keyEls.length > 0 && valEls.length > 0) {
+      kvPairs[keyEls[0].textContent] = valEls[0].textContent || '';
+    }
+  });
+  const tableName = kvPairs['txtObjectID'] || '';
+  if (!tableName) return null;
+  // Derive a short server prefix from ddnServer (e.g. "PR1 Finance/Costing" → "pr1")
+  const server = kvPairs['ddnServer'] || '';
+  const serverPrefix = server.match(/^([A-Za-z0-9]+)/)
+    ? server.match(/^([A-Za-z0-9]+)/)[1].toLowerCase()
+    : '';
+  return { tableName, serverPrefix };
+}
+
+function parseDbInput(node, toolId) {
+  const config  = xmlFirst(node, 'Configuration');
+  if (!config) return null;
+
+  // --- SAP connector (ACSV2.SAP.Table.SAPTable) ---
+  const sapMeta = parseSapConnectorConfig(config);
+  if (sapMeta && sapMeta.tableName) {
+    const primaryTable = sapMeta.serverPrefix
+      ? `${sapMeta.serverPrefix}.${sapMeta.tableName}`
+      : sapMeta.tableName;
+    const fields = [];
+    const metaInfoEl = xmlFirst(xmlFirst(node, 'MetaInfo'), 'RecordInfo');
+    if (metaInfoEl) {
+      xmlAll(metaInfoEl, 'Field').forEach(f => {
+        fields.push({ name: f.getAttribute('name'), type: f.getAttribute('type') || 'V_WString', size: f.getAttribute('size'), scale: f.getAttribute('scale') });
+      });
+    }
+    return { toolId, rawQuery: '', rawText: '', tables: [primaryTable], primaryTable, label: sapMeta.tableName, fields };
+  }
+
+  // --- Standard DbFileInput / InputData ---
+  const fileElem = xmlFirst(config, 'File');
+  const rawText  = fileElem ? (fileElem.textContent || fileElem.getAttribute('value') || '') : '';
+  let query = rawText;
+  if (rawText.includes('|||')) { query = rawText.split('|||').slice(1).join('|||').trim(); }
+  const annotation  = xmlFirst(node, 'AnnotationText');
+  const label       = annotation ? annotation.textContent.trim() : '';
+  const tables      = extractTablesFromQuery(query);
+  const primaryTable = tables[0] || label || `source_${toolId}`;
+  const fields = [];
+  const metaInfoEl = xmlFirst(xmlFirst(node, 'MetaInfo'), 'RecordInfo');
+  if (metaInfoEl) {
+    xmlAll(metaInfoEl, 'Field').forEach(f => {
+      fields.push({ name: f.getAttribute('name'), type: f.getAttribute('type') || 'V_WString', size: f.getAttribute('size'), scale: f.getAttribute('scale') });
+    });
+  }
+  if (fields.length === 0 && query.toLowerCase().includes('select')) {
+    extractFieldsFromSQL(query).forEach(f => fields.push(f));
+  }
+  return { toolId, rawQuery: query, rawText, tables, primaryTable, label, fields };
+}
+
+function extractTablesFromQuery(query) {
+  if (!query) return [];
+  const tables   = [];
+  const patterns = [/from\s+\[?(\w+)\]?\.\[?(\w+)\]?/gi, /join\s+\[?(\w+)\]?\.\[?(\w+)\]?/gi, /from\s+(\w+\.\w+)/gi, /join\s+(\w+\.\w+)/gi];
+  patterns.forEach(pattern => {
+    let m;
+    while ((m = pattern.exec(query)) !== null) {
+      const table = m[2] ? `${m[1]}.${m[2]}` : m[1];
+      if (!tables.includes(table)) tables.push(table);
+    }
+  });
+  return tables;
+}
+
+function extractFieldsFromSQL(query) {
+  const fields       = [];
+  const selectMatch  = query.match(/select\s+([\s\S]+?)\s+from/i);
+  if (!selectMatch) return fields;
+  selectMatch[1].split(',').forEach(col => {
+    const parts = col.trim().replace(/\[/g, '').replace(/\]/g, '').split('.');
+    const name  = parts[parts.length - 1].trim();
+    if (name && !name.includes('*')) { fields.push({ name, type: 'V_WString', size: '255', scale: null }); }
+  });
+  return fields;
+}
+
+function parseJoin(node, toolId) {
+  const config   = xmlFirst(node, 'Configuration');
+  const joinInfo = { toolId, leftKeys: [], rightKeys: [], joinType: 'inner' };
+  if (!config) return joinInfo;
+  Array.from(config.getElementsByTagName('JoinInfo')).forEach(ji => {
+    const connection = ji.getAttribute('connection');
+    const keys       = Array.from(ji.getElementsByTagName('Field')).map(f => f.getAttribute('field')).filter(Boolean);
+    if (connection === 'Left') joinInfo.leftKeys = keys;
+    else if (connection === 'Right') joinInfo.rightKeys = keys;
+  });
+  return joinInfo;
+}
+
+function parseFormula(node, toolId) {
+  const config   = xmlFirst(node, 'Configuration');
+  const formulas = [];
+  if (!config) return formulas;
+  Array.from(config.getElementsByTagName('FormulaField')).forEach(ff => {
+    const field = ff.getAttribute('field');
+    const expr  = ff.getAttribute('expression') || ff.getAttribute('Expression');
+    const type  = ff.getAttribute('type') || 'V_WString';
+    if (field) { formulas.push({ toolId, field, expression: expr || '', type }); }
+  });
+  return formulas;
+}
+
+function parseSummarize(node, toolId) {
+  const config = xmlFirst(node, 'Configuration');
+  const agg    = { toolId, groupBy: [], metrics: [] };
+  if (!config) return agg;
+  Array.from(config.getElementsByTagName('SummarizeField')).forEach(sf => {
+    const action = sf.getAttribute('action');
+    const field  = sf.getAttribute('field');
+    const rename = sf.getAttribute('rename') || field;
+    if (!field || !action) return;
+    if (action === 'GroupBy') { agg.groupBy.push(field); }
+    else { agg.metrics.push({ field, action, rename }); }
+  });
+  return agg;
+}
+
+function parseFilter(node, toolId) {
+  const config  = xmlFirst(node, 'Configuration');
+  const exprEl  = config ? (xmlFirst(config, 'Expression') || xmlFirst(config, 'FilterExpression')) : null;
+  const expr    = exprEl ? (exprEl.textContent || '') : '';
+  return { toolId, expression: expr };
+}
+
+function parseSelect(node, toolId) {
+  const config = xmlFirst(node, 'Configuration');
+  if (!config) return null;
+  const fields = [];
+  xmlAll(config, 'SelectField').forEach(sf => {
+    const name     = sf.getAttribute('field');
+    const selected = sf.getAttribute('selected') !== 'False';
+    const rename   = sf.getAttribute('rename');
+    const type     = sf.getAttribute('type');
+    if (name) fields.push({ name, selected, rename: rename || name, type });
+  });
+  return { toolId, fields };
+}
+
+function parseMacroRef(node, toolId) {
+  const config     = xmlFirst(node, 'Configuration');
+  let macroFile    = '';
+  if (config) {
+    const macroFileEl = xmlFirst(config, 'MacroFileName');
+    const macroEl     = xmlFirst(config, 'Macro');
+    macroFile = (macroFileEl && macroFileEl.textContent) || (macroEl && macroEl.getAttribute('file')) || '';
+  }
+  const guiSettings = xmlFirst(node, 'GuiSettings');
+  const plugin      = guiSettings?.getAttribute('Plugin') || '';
+  const macroName   = macroFile.split(/[/\\]/).pop().replace(/\.yxmc$/i, '') || plugin.split('.').pop();
+  return { toolId, macroFile, macroName, plugin };
+}
+
+</script>
+<script>
+// =============================================================
+// QUARANTINE — Source classification
+// Detects non-SQL / unmappable sources and blocks them from
+// Bronze DDL generation to prevent invalid SQL output.
+// Platform-agnostic.
+// =============================================================
+
+function isExcelSource(rawText) {
+  if (!rawText) return false;
+  if (/`[^`]+\$`/.test(rawText)) return true;
+  if (/\.(xlsx|xls|xlsm|xlsb)/i.test(rawText)) return true;
+  return false;
+}
+
+function isEmptySource(src) {
+  const hasQuery  = src.rawQuery && src.rawQuery.toLowerCase().includes('select');
+  const hasTables = src.tables && src.tables.length > 0;
+  const hasFields = src.fields && src.fields.length > 0;
+  // SAP connector sources have no rawQuery but do have a primaryTable — not empty
+  const hasPrimaryTable = src.primaryTable && !src.primaryTable.startsWith('source_');
+  return !hasQuery && !hasTables && !hasFields && !hasPrimaryTable;
+}
+
+function classifySource(src) {
+  if (isExcelSource(src.rawText || src.rawQuery || '')) {
+    return { type: 'quarantine', reason: 'Excel source — cannot auto-generate Bronze DDL. Map manually.' };
+  }
+  if (isEmptySource(src)) {
+    return { type: 'quarantine', reason: 'No SQL query or table reference found — source may be a flat file or unsupported connector.' };
+  }
+  return { type: 'sql', reason: '' };
+}
+
+</script>
+<script>
+// =============================================================
+// GRAPH TRAVERSAL — Phase 1.5
+// Walks the connections[] array to build:
+//   - Ordered join chain per workflow (which table joins to which)
+//   - Collapsed Gold aggregations (multiple Summarize → one named table)
+//   - Quarantine list for orphaned tools (no downstream connection)
+//
+// All functions are platform-agnostic. No SQL dialect here.
+// Called from consolidateSources() in merger.js (extension point).
+// =============================================================
+
+/**
+ * Build an adjacency map from the connections[] array.
+ * Returns:
+ *   downstream: { toolId → [toolId, ...] }   (who does this tool feed into)
+ *   upstream:   { toolId → [toolId, ...] }   (who feeds into this tool)
+ */
+function buildAdjacency(connections) {
+  const downstream = {};
+  const upstream   = {};
+
+  connections.forEach(({ fromId, toId }) => {
+    if (!downstream[fromId]) downstream[fromId] = [];
+    if (!upstream[toId])     upstream[toId]     = [];
+    if (!downstream[fromId].includes(toId)) downstream[fromId].push(toId);
+    if (!upstream[toId].includes(fromId))   upstream[toId].push(fromId);
+  });
+
+  return { downstream, upstream };
+}
+
+/**
+ * Find all terminal nodes — tools with no outgoing connections.
+ * These are the "leaves" of the graph (output anchors, Browse tools, etc.)
+ */
+function findTerminals(connections) {
+  const hasDownstream = new Set(connections.map(c => c.fromId));
+  const allNodes      = new Set([
+    ...connections.map(c => c.fromId),
+    ...connections.map(c => c.toId)
+  ]);
+  return [...allNodes].filter(id => !hasDownstream.has(id));
+}
+
+/**
+ * Topological sort (Kahn's algorithm) — returns tool IDs in execution order.
+ * Source tools come first; terminal tools come last.
+ * Handles disconnected subgraphs gracefully.
+ */
+function topoSort(connections) {
+  const { downstream, upstream } = buildAdjacency(connections);
+  const allNodes = new Set([
+    ...connections.map(c => c.fromId),
+    ...connections.map(c => c.toId)
+  ]);
+
+  const inDegree = {};
+  allNodes.forEach(id => { inDegree[id] = (upstream[id] || []).length; });
+
+  const queue  = [...allNodes].filter(id => inDegree[id] === 0);
+  const sorted = [];
+
+  while (queue.length > 0) {
+    const node = queue.shift();
+    sorted.push(node);
+    (downstream[node] || []).forEach(next => {
+      inDegree[next]--;
+      if (inDegree[next] === 0) queue.push(next);
+    });
+  }
+
+  // Append any nodes in a cycle (shouldn't happen in valid yxmd, but guard anyway)
+  allNodes.forEach(id => { if (!sorted.includes(id)) sorted.push(id); });
+  return sorted;
+}
+
+/**
+ * Resolve join chains for a single workflow.
+ *
+ * Returns an array of { joinToolId, leftSourceTable, rightSourceTable, leftKeys, rightKeys }
+ * by tracing each Join tool's two upstream input ports back to the nearest source node.
+ *
+ * A "source node" here means any tool that was parsed as a DbInput/InputData source.
+ */
+function resolveJoinChain(workflow) {
+  const { connections, joins, sources } = workflow;
+  if (!connections || connections.length === 0 || joins.length === 0) return [];
+
+  const sourceIds  = new Set(sources.map(s => s.toolId));
+  const { upstream } = buildAdjacency(connections);
+
+  // Build a set of all "transparent" tool IDs — Formula, Select, Filter, Union, Sort, Sample, etc.
+  // These sit between sources and joins but don't change the lineage identity.
+  const transparentIds = new Set([
+    ...workflow.formulas.map(f => f.toolId),
+    ...workflow.selects.map(s => s.toolId),
+    ...workflow.filters.map(f => f.toolId),
+    ...workflow.unions.map(u => u.toolId),
+  ].filter(Boolean));
+
+  // Walk upstream from a given toolId until we find a source tool (or exhaust the graph).
+  // Passes through transparent tools (Formula, Select, Filter, Union) automatically.
+  // Stops at Join tool boundaries — a Join's *output* is a derived stream, not a traceable source.
+  function traceToSource(toolId, visited = new Set()) {
+    if (visited.has(toolId)) return null;
+    visited.add(toolId);
+
+    // Found a source — done
+    if (sourceIds.has(toolId)) {
+      return sources.find(s => s.toolId === toolId) || null;
+    }
+
+    // Stop at Join tool boundaries (when not our starting point) —
+    // a Join's output is a derived stream, not a traceable source.
+    const isJoin = workflow.joins.some(j => j.toolId === toolId);
+    if (isJoin && visited.size > 1) return null;
+
+    // All other tool types (known transparent + unknown unparsed nodes like
+    // Browse, Sort, TextInput, Output, AppendFields, etc.) — keep walking upstream.
+    const parents = upstream[toolId] || [];
+    for (const parent of parents) {
+      const found = traceToSource(parent, visited);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  // Build full set of all known tool IDs (parsed tools only)
+  const knownToolIds = new Set([
+    ...sources.map(s => s.toolId),
+    ...joins.map(j => j.toolId),
+    ...workflow.formulas.map(f => f.toolId),
+    ...workflow.selects.map(s => s.toolId),
+    ...workflow.filters.map(f => f.toolId),
+    ...workflow.unions.map(u => u.toolId),
+    ...(workflow.aggregations || []).map(a => a.toolId),
+    ...(workflow.macroRefs || []).map(m => m.toolId),
+  ].filter(Boolean));
+
+  // Any tool in connections[] that we never parsed is "unknown" — log it once for debugging
+  const unknownIds = new Set();
+  connections.forEach(c => {
+    if (!knownToolIds.has(c.fromId)) unknownIds.add(c.fromId);
+    if (!knownToolIds.has(c.toId))   unknownIds.add(c.toId);
+  });
+  if (unknownIds.size > 0) {
+    console.log(`[Graph] Unknown tool IDs in "${workflow.name}" (unparsed nodes — Browse/Sort/Output/etc.): ${[...unknownIds].slice(0, 10).join(', ')}${unknownIds.size > 10 ? ` ...+${unknownIds.size - 10} more` : ''}`);
+  }
+
+  return joins.map(join => {
+    // Connections into a Join tool use port names "Left" and "Right"
+    // (stored in conn.toPort — already parsed in parser.js)
+    const incomingLeft  = connections.filter(c => c.toId === join.toolId && c.toPort.toLowerCase() === 'left');
+    const incomingRight = connections.filter(c => c.toId === join.toolId && c.toPort.toLowerCase() === 'right');
+
+    const leftSrc  = incomingLeft.length  > 0 ? traceToSource(incomingLeft[0].fromId)  : null;
+    const rightSrc = incomingRight.length > 0 ? traceToSource(incomingRight[0].fromId) : null;
+
+    return {
+      joinToolId:       join.toolId,
+      leftKeys:         join.leftKeys,
+      rightKeys:        join.rightKeys,
+      leftSourceTable:  leftSrc  ? leftSrc.primaryTable  : null,
+      rightSourceTable: rightSrc ? rightSrc.primaryTable : null,
+      leftToolId:       leftSrc  ? leftSrc.toolId        : null,
+      rightToolId:      rightSrc ? rightSrc.toolId       : null,
+    };
+  });
+}
+
+/**
+ * Determine the ordered list of Bronze source tables that feed a Silver entity.
+ * Returns sources in join-chain order: [primary, joined-table-1, joined-table-2, ...]
+ *
+ * Falls back to original workflow.sources order if graph resolution fails.
+ */
+function orderedSources(workflow) {
+  const { connections, sources } = workflow;
+  if (!connections || connections.length === 0 || sources.length <= 1) return sources;
+
+  const sourceIds  = new Set(sources.map(s => s.toolId));
+  const sorted     = topoSort(connections);
+
+  // Return sources in the order they appear in the topo sort
+  const ordered = sorted
+    .filter(id => sourceIds.has(id))
+    .map(id => sources.find(s => s.toolId === id))
+    .filter(Boolean);
+
+  // Append any sources not in the connection graph (orphaned inputs)
+  sources.forEach(s => {
+    if (!ordered.includes(s)) ordered.push(s);
+  });
+
+  return ordered.length > 0 ? ordered : sources;
+}
+
+/**
+ * Collapse multiple Summarize tools in a workflow into a single Gold entity
+ * when they share a common output path (i.e., they're on the same branch leading
+ * to the same terminal).
+ *
+ * Returns: { goldName: string, aggregations: agg[] }[]
+ * (Usually one entry per workflow, but multi-output workflows may produce more.)
+ *
+ * If graph data is insufficient, returns one entry per aggregation (current behaviour).
+ */
+function consolidateGoldAggregations(workflow) {
+  const { connections, aggregations, name } = workflow;
+
+  if (!aggregations || aggregations.length === 0) return [];
+  if (!connections  || connections.length  === 0 || aggregations.length === 1) {
+    // No graph data or single agg — return one entry per agg (legacy behaviour)
+    return aggregations.map((agg, idx) => ({
+      goldName:     `${sanitizeId(name)}_gold${aggregations.length > 1 ? `_${idx + 1}` : ''}`,
+      aggregations: [agg],
+    }));
+  }
+
+  const { downstream } = buildAdjacency(connections);
+  const aggToolIds     = new Set(aggregations.map(a => a.toolId));
+  const terminals      = new Set(findTerminals(connections));
+
+  // Group Summarize tools by the terminal they eventually feed
+  const groupByTerminal = {};
+  aggregations.forEach(agg => {
+    const terminal = _findTerminalFor(agg.toolId, downstream, terminals, new Set());
+    const key      = terminal || `_orphan_${agg.toolId}`;
+    if (!groupByTerminal[key]) groupByTerminal[key] = [];
+    groupByTerminal[key].push(agg);
+  });
+
+  const groups = Object.values(groupByTerminal);
+
+  if (groups.length === 1) {
+    // All aggs share the same output → single Gold table, no number suffix
+    return [{
+      goldName:     `${sanitizeId(name)}_gold`,
+      aggregations: groups[0],
+    }];
+  }
+
+  // Multiple output branches → one Gold table per branch, numbered
+  return groups.map((group, idx) => ({
+    goldName:     `${sanitizeId(name)}_gold_${idx + 1}`,
+    aggregations: group,
+  }));
+}
+
+function _findTerminalFor(toolId, downstream, terminals, visited) {
+  if (visited.has(toolId)) return null;
+  visited.add(toolId);
+  if (terminals.has(toolId)) return toolId;
+  for (const next of (downstream[toolId] || [])) {
+    const found = _findTerminalFor(next, downstream, terminals, visited);
+    if (found) return found;
+  }
+  return null;
+}
+
+/**
+ * Identify orphaned tools — present in a workflow's tool list but with no
+ * downstream connection. These represent dead-end branches and should be
+ * surfaced as warnings rather than generating SQL.
+ *
+ * Returns: string[] of toolIds that are orphaned
+ */
+function findOrphanedTools(workflow) {
+  const { connections } = workflow;
+  if (!connections || connections.length === 0) return [];
+
+  const terminals = new Set(findTerminals(connections));
+  const allToolIds = new Set([
+    ...workflow.sources.map(s => s.toolId),
+    ...workflow.joins.map(j => j.toolId),
+    ...workflow.formulas.map(f => f.toolId),
+    ...workflow.aggregations.map(a => a.toolId),
+    ...workflow.filters.map(f => f.toolId),
+  ].filter(Boolean));
+
+  const connectedNodes = new Set([
+    ...connections.map(c => c.fromId),
+    ...connections.map(c => c.toId)
+  ]);
+
+  // A tool is orphaned if it exists in the workflow but has no connections at all
+  return [...allToolIds].filter(id => !connectedNodes.has(id));
+}
+
+</script>
+<script>
+// =============================================================
+// AUTO-MERGE HEURISTICS + CONSOLIDATOR
+// Platform-agnostic.
+// PHASE 1.5 EXTENSION POINT: graph traversal injects join-chain
+// data per workflow after buildMergeMap call in consolidateSources()
+// =============================================================
+
+const STRIP_PREFIXES  = ['tbl_', 'dim_', 'fact_', 'stg_', 'src_', 'raw_', 'vw_', 'view_', 'tmp_', 'temp_', 'lkp_', 'lookup_'];
+const MERGE_THRESHOLD = 0.85;
+
+function normalizeForMerge(name) {
+  if (!name) return [];
+  let s = name.toLowerCase().trim();
+  const dotParts = s.split('.');
+  s = dotParts[dotParts.length - 1];
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const prefix of STRIP_PREFIXES) {
+      if (s.startsWith(prefix)) { s = s.slice(prefix.length); changed = true; break; }
+    }
+  }
+  return s.split(/[_\s]+/).filter(t => t.length > 0);
+}
+
+function jaccardSimilarity(tokensA, tokensB) {
+  if (tokensA.length === 0 && tokensB.length === 0) return 1;
+  if (tokensA.length === 0 || tokensB.length === 0) return 0;
+  const setA         = new Set(tokensA), setB = new Set(tokensB);
+  const intersection = [...setA].filter(t => setB.has(t)).length;
+  return intersection / new Set([...setA, ...setB]).size;
+}
+
+function buildMergeMap(sourceKeys) {
+  const tokens = {};
+  sourceKeys.forEach(k => { tokens[k] = normalizeForMerge(k); });
+  const parent = {};
+  sourceKeys.forEach(k => { parent[k] = k; });
+  function find(x) { if (parent[x] !== x) parent[x] = find(parent[x]); return parent[x]; }
+  function union(a, b) { parent[find(a)] = find(b); }
+
+  for (let i = 0; i < sourceKeys.length; i++) {
+    for (let j = i + 1; j < sourceKeys.length; j++) {
+      const sim = jaccardSimilarity(tokens[sourceKeys[i]], tokens[sourceKeys[j]]);
+      if (sim >= MERGE_THRESHOLD) {
+        console.log(`[AutoMerge] Merging "${sourceKeys[i]}" + "${sourceKeys[j]}" (Jaccard: ${sim.toFixed(3)})`);
+        union(sourceKeys[i], sourceKeys[j]);
+      }
+    }
+  }
+
+  const groups = {};
+  sourceKeys.forEach(k => {
+    const root = find(k);
+    if (!groups[root]) groups[root] = [];
+    groups[root].push(k);
+  });
+
+  const mergeMap = {};
+  Object.values(groups).forEach(group => {
+    if (group.length < 2) return;
+    group.sort();
+    const canonical = group[0];
+    group.slice(1).forEach(alias => {
+      mergeMap[alias] = canonical;
+      console.log(`[AutoMerge] "${alias}" → canonical "${canonical}"`);
+    });
+  });
+
+  if (Object.keys(mergeMap).length === 0) {
+    console.log('[AutoMerge] No tables merged (threshold: ' + MERGE_THRESHOLD + ')');
+  } else {
+    console.log(`[AutoMerge] Summary: ${Object.keys(mergeMap).length} table(s) merged into ${new Set(Object.values(mergeMap)).size} canonical table(s)`);
+  }
+  return mergeMap;
+}
+
+// sanitizeTableName is platform-neutral — just normalizes identifier characters
+function sanitizeTableName(name) {
+  if (!name) return '';
+  const clean = name.replace(/\[|\]/g, '').replace(/\s+/g, '_');
+  const parts = clean.split('.');
+  return parts[parts.length - 1].toUpperCase();
+}
+
+function consolidateSources(state, platformSql) {
+  state.catalog.sources       = {};
+  state.catalog.conflicts     = [];
+  state.catalog.mergedAliases = {};
+  state.catalog.quarantined   = [];
+
+  const allWorkflows = { ...state.workflows, ...state.macros };
+
+  // --- PASS 1: Collect valid source keys, quarantine bad sources ---
+  const rawKeys = [];
+  Object.values(allWorkflows).forEach(workflow => {
+    workflow.sources.forEach(src => {
+      const cls = classifySource(src);
+      if (cls.type === 'quarantine') {
+        const already = state.catalog.quarantined.some(q => q.primaryTable === src.primaryTable && q.workflow === workflow.name);
+        if (!already) {
+          state.catalog.quarantined.push({ primaryTable: src.primaryTable, rawName: src.primaryTable, workflow: workflow.name, reason: cls.reason });
+          console.warn(`[Quarantine] "${src.primaryTable}" in "${workflow.name}": ${cls.reason}`);
+        }
+        return;
+      }
+      const key = sanitizeTableName(src.primaryTable);
+      if (key && !rawKeys.includes(key)) rawKeys.push(key);
+    });
+  });
+
+  const mergeMap = buildMergeMap(rawKeys);
+  state.catalog.mergedAliases = mergeMap;
+
+  // PHASE 1.5: graph traversal — resolve join chains and orphaned tools per workflow
+  Object.values(allWorkflows).forEach(workflow => {
+    workflow._joinChain = resolveJoinChain(workflow);
+    workflow._orderedSources = orderedSources(workflow);
+    workflow._orphanedTools = findOrphanedTools(workflow);
+    if (workflow._orphanedTools.length > 0) {
+      console.warn(`[Graph] Orphaned tools in "${workflow.name}": ${workflow._orphanedTools.join(', ')}`);
+    }
+    if (workflow._joinChain.length > 0) {
+      console.log(`[Graph] Join chain for "${workflow.name}":`, workflow._joinChain.map(j =>
+        `${j.leftSourceTable} ⟶ JOIN(${j.joinToolId}) ⟵ ${j.rightSourceTable}`
+      ).join(' | '));
+    }
+  });
+
+  // --- PASS 2: Consolidate valid sources ---
+  Object.values(allWorkflows).forEach(workflow => {
+    workflow.sources.forEach(src => {
+      if (classifySource(src).type === 'quarantine') return;
+      let key = sanitizeTableName(src.primaryTable);
+      if (!key) return;
+      const canonicalKey = mergeMap[key] || key;
+      if (!state.catalog.sources[canonicalKey]) {
+        state.catalog.sources[canonicalKey] = {
+          key:          canonicalKey,
+          rawTable:     src.primaryTable,
+          tableId:      canonicalKey.toLowerCase(),  // used by both platforms (no CLUSTER BY / USING DELTA here)
+          fields:       {},
+          workflows:    [],
+          queries:      [],
+          fieldConflicts: [],
+          mergedFrom:   []
+        };
+      }
+      const entry = state.catalog.sources[canonicalKey];
+      if (key !== canonicalKey && !entry.mergedFrom.includes(key)) { entry.mergedFrom.push(key); }
+      if (!entry.workflows.includes(workflow.name)) { entry.workflows.push(workflow.name); }
+      if (src.rawQuery && !entry.queries.includes(src.rawQuery)) { entry.queries.push(src.rawQuery); }
+      src.fields.forEach(f => {
+        if (!f.name) return;
+        const fKey  = f.name.toUpperCase();
+        const pType = mapToPlatformType(f.type, f.size, f.scale, platformSql);
+        if (!entry.fields[fKey]) {
+          entry.fields[fKey] = { name: f.name, alteryxType: f.type, platformType: pType, size: f.size, scale: f.scale, workflows: [workflow.name], conflict: false };
+        } else {
+          if (!entry.fields[fKey].workflows.includes(workflow.name)) { entry.fields[fKey].workflows.push(workflow.name); }
+          if (entry.fields[fKey].platformType !== pType) {
+            entry.fields[fKey].conflict = true;
+            const conflict = { table: canonicalKey, field: f.name, type1: entry.fields[fKey].platformType, type2: pType };
+            state.catalog.conflicts.push(conflict);
+            entry.fieldConflicts.push(conflict);
+            entry.fields[fKey].platformType = resolveTypeConflict(entry.fields[fKey].platformType, pType, platformSql);
+          }
+        }
+      });
+    });
+  });
+}
+
+function resolveTypeConflict(type1, type2, platformSql) {
+  // Prefer the wider / more permissive type
+  const isString = t => /^(VARCHAR|STRING)/i.test(t);
+  if (isString(type1)) return type1;
+  if (isString(type2)) return type2;
+  return type1; // fallback: keep existing
+}
+
+// Map Alteryx field type → platform-specific SQL type
+function mapToPlatformType(alteryxType, size, scale, sql) {
+  const types = sql.types;
+  const maxSize = parseInt(size) || (sql._varcharMax ? parseInt(sql._varcharMax) : null);
+
+  switch (alteryxType) {
+    case 'V_WString': case 'V_String': {
+      const sz = Math.min(parseInt(size) || (sql.types._varcharDef ? parseInt(sql.types._varcharDef) : 65535), sql.types._varcharMax ? parseInt(sql.types._varcharMax) : 65535);
+      if (types.V_WString === 'STRING') return 'STRING';
+      return `VARCHAR(${sz})`;
+    }
+    case 'WString': case 'String': {
+      const sz = Math.min(parseInt(size) || 255, sql.types._varcharMax ? parseInt(sql.types._varcharMax) : 65535);
+      if (types.WString === 'STRING') return 'STRING';
+      return `VARCHAR(${sz})`;
+    }
+    case 'FixedDecimal': {
+      const tmpl = types.FixedDecimal;
+      return tmpl.replace('{size}', size || 38).replace('{scale}', scale || 10);
+    }
+    default: {
+      const mapped = types[alteryxType];
+      if (mapped) return mapped;
+      return types._default || 'STRING';
+    }
+  }
+}
+
+</script>
+<script>
+// =============================================================
+// SQL COMMON — Platform-aware helpers
+// All functions accept a `sql` config object (from platform JSON)
+// which drives dialect differences.
+// =============================================================
+
+// Quote a field name using the platform's quoting character
+function quoteField(name, sql) {
+  const q = sql.fieldQuote;
+  if (!name) return `${q}${q}`;
+  if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return name; // plain identifier — no quoting needed
+  return `${q}${name}${q}`;
+}
+
+// Force-quote a field (always wrap, even plain identifiers) — used in GROUP BY, INSERT lists
+function forceQuoteField(name, sql) {
+  const q = sql.fieldQuote;
+  return `${q}${name}${q}`;
+}
+
+// Sanitize a name to a safe SQL identifier (uppercase, no spaces/brackets)
+function sanitizeTableName(name) {
+  if (!name) return '';
+  const clean = name.replace(/\[|\]/g, '').replace(/\s+/g, '_');
+  const parts = clean.split('.');
+  return parts[parts.length - 1].toUpperCase();
+}
+
+// Sanitize to lowercase identifier for table names in DDL
+function sanitizeId(name) {
+  return sanitizeTableName(name).toLowerCase();
+}
+
+// Map Alteryx Summarize action → platform aggregate function
+function mapAggFunction(action, sql) {
+  const fn = sql.aggFunctions[action] || sql.aggFunctions._default || 'SUM';
+  return fn;
+}
+
+// Get the result SQL type for an aggregation action
+function getAggResultType(action, sql) {
+  return sql.aggResultTypes[action] || sql.aggResultTypes._default || 'DOUBLE';
+}
+
+// Build a fully qualified table reference
+// Snowflake: DATABASE.SCHEMA.TABLE  |  Databricks: CATALOG.SCHEMA.TABLE
+function qualifiedTable(namespace, schema, table) {
+  return `${namespace}.${schema}.${table}`;
+}
+
+// =============================================================
+// FORMULA TRANSLATOR — Alteryx expression → platform SQL
+// =============================================================
+function translateAlteryxFormula(expr, sql) {
+  if (!expr) return 'NULL';
+  let s = expr;
+
+  // 1. Unwrap [Field Name] → quoted identifier or plain name
+  const identifierTokens = new Set();
+  s = s.replace(/\[([^\]]+)\]/g, (_, name) => {
+    if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return name;
+    identifierTokens.add(name);
+    return quoteField(name, sql);
+  });
+
+  // 2. Convert double-quoted string literals → single-quoted (both platforms use single quotes for literals)
+  //    Skip anything already produced as a field identifier by step 1
+  if (sql.fieldQuote === '"') {
+    // Snowflake: double-quoted identifiers are already field refs — skip them
+    s = s.replace(/"([^"]*)"/g, (match, inner) => {
+      if (identifierTokens.has(inner)) return match;
+      return `'${inner.replace(/'/g, "''")}'`;
+    });
+  }
+  // Databricks: [Field] became `Field` — double-quotes in remaining text are literals
+  if (sql.fieldQuote === '`') {
+    s = s.replace(/"([^"]*)"/g, (_, inner) => `'${inner.replace(/'/g, "''")}'`);
+  }
+
+  // 3. Control flow
+  s = s.replace(/\bIF\b/gi, 'CASE WHEN').replace(/\bTHEN\b/gi, 'THEN')
+       .replace(/\bELSEIF\b/gi, 'WHEN').replace(/\bENDIF\b/gi, 'END');
+
+  // 4. Conditional IIF — platform-specific function name
+  const iifFn = sql.iifFn || 'IFF';
+  s = s.replace(/\bIif\(([^,]+),\s*([^,]+),\s*([^)]+)\)/gi, `${iifFn}($1, $2, $3)`);
+
+  // 5. DateTime functions — date format style differs by platform
+  function remapDateFmt(fmt) {
+    if (sql.dateFormatFmtStyle === 'spark') {
+      return fmt.replace(/%Y/g,'yyyy').replace(/%y/g,'yy').replace(/%m/g,'MM').replace(/%d/g,'dd')
+                .replace(/%H/g,'HH').replace(/%M/g,'mm').replace(/%S/g,'ss');
+    }
+    return fmt; // Snowflake uses format strings as-is
+  }
+  const dateFmtFn = sql.dateFormatFn
+    .replace('{arg}', '$1').replace('{fmt}', "'$2'");
+  s = s.replace(/DateTimeParse\(([^,]+),\s*'([^']+)'\)/gi, (_, a, f) => `TRY_TO_DATE(${a}, '${remapDateFmt(f)}')`.replace('TRY_TO_DATE', sql.fieldQuote === '`' ? 'TO_DATE' : 'TRY_TO_DATE'))
+       .replace(/DateTimeYear\(([^)]+)\)/gi,   'YEAR($1)')
+       .replace(/DateTimeMonth\(([^)]+)\)/gi,  'MONTH($1)')
+       .replace(/DateTimeDay\(([^)]+)\)/gi,    'DAY($1)')
+       .replace(/DateTimeFormat\(([^,]+),\s*'([^']+)'\)/gi, (_, a, f) => {
+         return sql.dateFormatFn.replace('{arg}', a.trim()).replace('{fmt}', `'${remapDateFmt(f)}'`);
+       })
+       .replace(/DateTimeToday\(\)/gi, sql.currentDate)
+       .replace(/DateTimeNow\(\)/gi,   sql.currentTimestamp);
+
+  // 6. String functions
+  s = s.replace(/\bTrimLeft\(([^,]+),\s*'([^']*)'\)/gi,  sql.fieldQuote === '`' ? "LTRIM('$2', $1)" : "LTRIM($1, '$2')")
+       .replace(/\bTrimLeft\(([^)]+)\)/gi,   'LTRIM($1)')
+       .replace(/\bTrimRight\(([^,]+),\s*'([^']*)'\)/gi, sql.fieldQuote === '`' ? "RTRIM('$2', $1)" : "RTRIM($1, '$2')")
+       .replace(/\bTrimRight\(([^)]+)\)/gi,  'RTRIM($1)')
+       .replace(/\bTrim\(([^)]+)\)/gi,       'TRIM($1)')
+       .replace(/\bLeft\(([^,]+),\s*(\d+)\)/gi,  'LEFT($1, $2)')
+       .replace(/\bRight\(([^,]+),\s*(\d+)\)/gi, 'RIGHT($1, $2)')
+       .replace(/\bMid\(([^,]+),\s*(\d+),\s*(\d+)\)/gi, 'SUBSTR($1, $2, $3)')
+       .replace(/\bLength\(([^)]+)\)/gi,     'LENGTH($1)')
+       .replace(/\bUpper\(([^)]+)\)/gi,      'UPPER($1)')
+       .replace(/\bLower\(([^)]+)\)/gi,      'LOWER($1)');
+
+  // Contains — platform differs slightly
+  if (sql.fieldQuote === '`') {
+    s = s.replace(/\bContains\(([^,]+),\s*"([^"]+)"\)/gi, "($1 LIKE '%$2%')")
+         .replace(/\bContains\(([^,]+),\s*'([^']+)'\)/gi, "($1 LIKE '%$2%')");
+  } else {
+    s = s.replace(/\bContains\(([^,]+),\s*'([^']+)'\)/gi,  "CONTAINS($1, '$2')")
+         .replace(/\bContains\(([^,]+),\s*"([^"]+)"\)/gi,  "CONTAINS($1, '$2')");
+  }
+
+  // 7. String concatenation: + → ||
+  const concatPattern = /(\w+|'[^']*'|`[^`]*`|"[^"]*")\s*\+\s*(\w+|'[^']*'|`[^`]*`|"[^"]*")/g;
+  let prev;
+  do { prev = s; s = s.replace(concatPattern, '$1 || $2'); } while (s !== prev);
+
+  // 8. Type conversion
+  s = s.replace(/\bToNumber\(([^)]+)\)/gi, sql.castNumberFn.replace('{arg}', '$1'))
+       .replace(/\bToString\(([^)]+)\)/gi, sql.castStringFn.replace('{arg}', '$1'));
+
+  // 9. Null / empty checks
+  s = s.replace(/\bIsNull\(([^)]+)\)/gi,  '($1 IS NULL)')
+       .replace(/\bIsEmpty\(([^)]+)\)/gi, "($1 IS NULL OR $1 = '')");
+
+  return s;
+}
+
+// Alteryx filter expressions use the same syntax as formulas ([Field], "literal", IIF, IsEmpty)
+function translateFilterExpression(expr, sql) {
+  if (!expr) return '';
+  return sql ? translateAlteryxFormula(expr, sql) : expr;
+}
+
+// Escape a value for use inside a single-quoted SQL string literal
+function sqlString(value) {
+  return String(value == null ? '' : value).replace(/'/g, "''");
+}
+
+// Table-level COMMENT clause, written after the column list.
+// Databricks: COMMENT '...'   Snowflake: COMMENT = '...'
+function tableCommentClause(text, sql) {
+  const tmpl = sql.tableCommentSyntax || "COMMENT = '{c}'";
+  return tmpl.replace('{c}', sqlString(text));
+}
+
+// TBLPROPERTIES clause (Databricks). Returns '' on platforms without it.
+// props: ordered [key, value] pairs. sql.tblpropertiesExtra (object) is appended.
+function buildTblProperties(sql, props) {
+  if (!sql.tblproperties) return '';
+  const all = [...props, ...Object.entries(sql.tblpropertiesExtra || {})];
+  return `\nTBLPROPERTIES (\n    ${all.map(([k, v]) => `'${sqlString(k)}' = '${sqlString(v)}'`).join(',\n    ')}\n)`;
+}
+
+// Safe lowercase column alias for Gold / metric view names
+function goldAlias(name) {
+  return String(name || '').replace(/[^a-zA-Z0-9_]/g, '_').toLowerCase();
+}
+
+</script>
+<script>
+// =============================================================
+// SAP FIELD GLOSSARY
+// Human-readable descriptions for SAP technical field names.
+// Used to enrich column COMMENT metadata in Unity Catalog and
+// Snowflake — enabling Genie semantic queries with zero manual
+// metadata configuration.
+//
+// Coverage: ~200 standard SAP fields from the SD, MM, FI, CO,
+// WM, LE, and CA module data dictionaries.
+//
+// SAP table context is noted inline for disambiguation:
+//   SD  = Sales & Distribution
+//   MM  = Materials Management
+//   LE  = Logistics Execution / Shipping
+//   FI  = Financial Accounting
+//   CO  = Controlling
+//   CA  = Classification / Batch Management
+//   PP  = Production Planning
+//   WM  = Warehouse Management
+//
+// Usage:
+//   lookupSapField('VBELN')  → 'SAP SD: Sales document number (order ID)'
+//   lookupSapField('FOO')    → null  (no entry → fall back to generic comment)
+//
+// © 2025 Resultant. All rights reserved.
+// =============================================================
+
+const SAP_FIELD_GLOSSARY = {
+
+  // ─────────────────────────────────────────────────────────────
+  // CROSS-MODULE / GENERAL (appear in nearly every SAP table)
+  // ─────────────────────────────────────────────────────────────
+  MANDT:    'SAP: Client (mandant) — tenant identifier in multi-client landscape',
+  BUKRS:    'SAP FI: Company code',
+  WERKS:    'SAP: Plant code (production/storage facility)',
+  LGORT:    'SAP MM/WM: Storage location within a plant',
+  KOSTL:    'SAP CO: Cost center',
+  AUFNR:    'SAP CO/PP: Order number (production or internal order)',
+  LAND1:    'SAP: Country key (ISO 2-letter, e.g. US, DE)',
+  REGIO:    'SAP: Region (state or province) within country',
+  GSBER:    'SAP FI: Business area',
+  PRCTR:    'SAP CO: Profit center',
+  KOKRS:    'SAP CO: Controlling area',
+  SPRAS:    'SAP: Language key (e.g. E = English, D = German)',
+  GJAHR:    'SAP FI: Fiscal year',
+  MONAT:    'SAP FI: Fiscal posting period (month, 1–16)',
+  BUDAT:    'SAP FI: Posting date in the ledger',
+  BLDAT:    'SAP FI/MM: Document date (invoice date or goods issue date)',
+  ERDAT:    'SAP: Record creation date (YYYYMMDD)',
+  ERNAM:    'SAP: Created by — user ID of record creator',
+  ERZET:    'SAP: Record creation time (HHMMSS)',
+  AEDAT:    'SAP: Last changed date',
+  AENAM:    'SAP: Last changed by — user ID',
+  NAME1:    'SAP: Name 1 of customer, vendor, or business partner (primary name)',
+  NAME2:    'SAP: Name 2 of customer or vendor (secondary name / continuation)',
+  ORT01:    'SAP: City name of customer or vendor address',
+  LOEKZ:    'SAP: Deletion flag / indicator (item or header)',
+  LVORM:    'SAP MM: Deletion flag at plant level for material',
+
+  // ─────────────────────────────────────────────────────────────
+  // MATERIAL MASTER (MARA, MARC, MAKT)
+  // ─────────────────────────────────────────────────────────────
+  MATNR:    'SAP MM: Material number (unique material identifier)',
+  MAKTX:    'SAP MM: Material description / short text (MAKT table)',
+  MTART:    'SAP MM: Material type (e.g. FERT = finished good, ROH = raw material)',
+  MATKL:    'SAP MM: Material group / product category',
+  MEINS:    'SAP MM: Base unit of measure (e.g. EA, KG, L, M)',
+  MEINH:    'SAP MM: Unit of measure for alternative quantity',
+  BRGEW:    'SAP MM: Gross weight of material',
+  NTGEW:    'SAP MM: Net weight of material',
+  GEWEI:    'SAP MM: Weight unit (e.g. KG, LB)',
+  VOLUM:    'SAP MM: Volume of material',
+  VOLEH:    'SAP MM: Volume unit (e.g. L, GAL)',
+  BISMT:    'SAP MM: Old (legacy) material number',
+  MBRSH:    'SAP MM: Industry sector for material',
+  WGBEZ:    'SAP MM: Material group description',
+  FERTH:    'SAP MM/PP: Manufacturer part number',
+  EXTI1:    'SAP MM: External material group / commodity code (field 1)',
+  MEINH_ALT:'SAP MM: Alternative unit of measure',
+  UMREN:    'SAP MM: Denominator for conversion of alternative unit to base unit',
+  UMREZ:    'SAP MM: Numerator for conversion of alternative unit to base unit',
+
+  // MARC (Material at Plant level)
+  EISBE:    'SAP MM: Safety stock quantity (minimum stock level)',
+  LGFSB:    'SAP MM/WM: Default storage location for external procurement',
+  DLINL:    'SAP MM: In-house production time (days)',
+  PPRDL:    'SAP MM: Planned delivery time for external procurement (days)',
+  PPRDV:    'SAP MM: GR (goods receipt) processing time (days)',
+  DISKZ:    'SAP MM: MRP type / consumption-based planning indicator',
+  RESWK:    'SAP MM: Supplying plant for stock transfer orders',
+
+  // ─────────────────────────────────────────────────────────────
+  // STOCK / INVENTORY (MARD, MARDH, MBEW)
+  // ─────────────────────────────────────────────────────────────
+  LABST:    'SAP MM: Unrestricted-use stock quantity',
+  UMLME:    'SAP MM: Stock in transfer (in transit between plants/locations)',
+  INSME:    'SAP MM: Stock in quality inspection',
+  EINME:    'SAP MM: Restricted-use stock quantity',
+  AUSME:    'SAP MM: Stock committed for production orders',
+  SPEME:    'SAP MM: Blocked stock quantity',
+  RETME:    'SAP MM: Blocked stock returns quantity',
+  LFGJA:    'SAP MM: Fiscal year of last goods movement (MARD/MARDH)',
+  LFMON:    'SAP MM: Period (month) of last goods movement (MARD/MARDH)',
+  LBKUM:    'SAP MM: Valuated unrestricted stock quantity (MBEW)',
+  SALK3:    'SAP MM: Value of stock at moving average price (MBEW)',
+  SALKV:    'SAP MM: Value of stock at sales price (MBEW)',
+  VERPR:    'SAP MM: Moving average price / periodic unit price',
+  STPRS:    'SAP MM: Standard price for material valuation',
+  VPLPR:    'SAP MM: Planned price 1 (for cost estimate comparison)',
+  VPRSV:    'SAP MM: Price control indicator (S = standard, V = moving average)',
+  BWKEY:    'SAP MM: Valuation area (usually = plant)',
+  OMENG:    'SAP MM: Total goods receipts quantity (cumulative)',
+  WEMNG:    'SAP MM: Goods-receipt quantity for purchase order item',
+  ENMNG:    'SAP MM: Quantity still to be delivered (open PO quantity)',
+
+  // ─────────────────────────────────────────────────────────────
+  // PURCHASING (EKKO, EKPO, EKET, EKES)
+  // ─────────────────────────────────────────────────────────────
+  EBELN:    'SAP MM: Purchase order number',
+  EBELP:    'SAP MM: Purchase order item number',
+  EKORG:    'SAP MM: Purchasing organization',
+  EKGRP:    'SAP MM: Purchasing group (buyer group)',
+  BSART:    'SAP MM: Purchase order type (e.g. NB = standard PO, UB = stock transfer)',
+  LIFNR:    'SAP MM/FI: Vendor (supplier) number',
+  BEDAT:    'SAP MM: Purchase order creation date',
+  NETPR:    'SAP MM: Net price in purchasing document',
+  PEINH:    'SAP MM: Price unit quantity (quantity to which price applies)',
+  BPRME:    'SAP MM: Order price unit of measure',
+  MENGE:    'SAP MM: Ordered quantity (PO quantity)',
+  KTMNG:    'SAP MM: Target quantity in outline agreement / contract',
+  KONNR:    'SAP MM: Number of outline agreement (contract or scheduling agreement)',
+  KTPNR:    'SAP MM: Outline agreement item number',
+  LOEKZ_PO: 'SAP MM: Deletion indicator for purchase order item',
+  ELIKZ:    'SAP MM: Delivery completed indicator (final delivery flag)',
+
+  // EKET (Scheduling Agreement / Delivery Schedule)
+  EINDT:    'SAP MM: Schedule line delivery date (requested delivery date)',
+  BDART:    'SAP MM: Schedule line category (e.g. forecast vs. firm requirement)',
+  BDMNG:    'SAP MM: Scheduled delivery quantity for schedule line',
+  BDTER:    'SAP MM: Delivery date for requirement (MRP)',
+  MBDAT:    'SAP MM: Goods receipt date (actual date of delivery)',
+
+  // ─────────────────────────────────────────────────────────────
+  // INVOICE VERIFICATION (RBKP, RSEG)
+  // ─────────────────────────────────────────────────────────────
+  BELNR:    'SAP FI/MM: Accounting or logistics document number',
+  GJAHR_FI: 'SAP FI: Fiscal year of accounting document',
+  WRBTR:    'SAP FI: Amount in document currency',
+  SHKZG:    'SAP FI: Debit/credit indicator (S = debit, H = credit)',
+  SIGNI:    'SAP FI: Sign indicator or external reference',
+
+  // ─────────────────────────────────────────────────────────────
+  // SALES DOCUMENT HEADER (VBAK)
+  // ─────────────────────────────────────────────────────────────
+  VBELN:    'SAP SD: Sales document number (order, quotation, or contract ID)',
+  AUART:    'SAP SD: Sales document type (e.g. OR = standard order, QT = quotation)',
+  VKORG:    'SAP SD: Sales organization',
+  VTWEG:    'SAP SD: Distribution channel',
+  SPART:    'SAP SD: Division (product line)',
+  VKBUR:    'SAP SD: Sales office',
+  VKGRP:    'SAP SD: Sales group',
+  AUDAT:    'SAP SD: Sales order creation date',
+  ANGDT:    'SAP SD: Quotation valid-from date',
+  BNDDT:    'SAP SD: Quotation valid-to (binding) date',
+  BSTNK:    'SAP SD: Customer purchase order number (external PO reference)',
+  BSTKD:    'SAP SD: Customer purchase order date',
+  KUNNR:    'SAP SD/FI: Customer number (sold-to party)',
+  KUNAG:    'SAP SD: Sold-to party number (ordering customer)',
+  KUNWE:    'SAP SD: Ship-to party number',
+  KUNRG:    'SAP SD: Payer number (responsible for payment)',
+  KUNRE:    'SAP SD: Invoice recipient number',
+  INCO1:    'SAP SD: Incoterms part 1 (e.g. FOB, CIF, EXW)',
+  INCO2:    'SAP SD: Incoterms location — city or port (part 2)',
+  KDGRP:    'SAP SD: Customer group',
+  BZIRK:    'SAP SD: Sales district / territory',
+  WAERK:    'SAP SD: Document currency key (ISO code, e.g. USD, EUR)',
+  VBTYP:    'SAP SD: Sales document category (C = order, B = quotation, J = delivery)',
+
+  // ─────────────────────────────────────────────────────────────
+  // SALES DOCUMENT ITEM (VBAP)
+  // ─────────────────────────────────────────────────────────────
+  POSNR:    'SAP SD: Line item number within sales or delivery document',
+  PSTYV:    'SAP SD: Sales document item category (e.g. TAN, TANN)',
+  UEPOS:    'SAP SD: Higher-level item number (for BOM sub-items)',
+  ARKTX:    'SAP SD: Short text of sales order item (item description)',
+  KDMAT:    'SAP SD: Customer material number (customer-facing material ID)',
+  KWMENG:   'SAP SD: Cumulative confirmed order quantity',
+  WMENG:    'SAP SD: Confirmed quantity for a schedule line',
+  BMENG:    'SAP SD: Confirmed quantity (confirmed by MRP)',
+  NETWR:    'SAP SD: Net value of the item in document currency',
+  KZWI1:    'SAP SD: Pricing subtotal 1 — condition subtotal (configurable per client)',
+  KZWI2:    'SAP SD: Pricing subtotal 2 — condition subtotal (configurable per client)',
+  KZWI3:    'SAP SD: Pricing subtotal 3 — condition subtotal (configurable per client)',
+  KZWI4:    'SAP SD: Pricing subtotal 4 — condition subtotal (configurable per client)',
+  KZWI5:    'SAP SD: Pricing subtotal 5 — condition subtotal (configurable per client)',
+  KZWI6:    'SAP SD: Pricing subtotal 6 — condition subtotal (configurable per client)',
+  MWSBP:    'SAP SD: Tax amount in document currency',
+  ABGRU:    'SAP SD: Reason for rejection (quotation or order item rejection code)',
+  FAKSP:    'SAP SD: Billing block indicator',
+  LIFSK:    'SAP SD: Delivery block reason',
+  LPRIO:    'SAP SD: Delivery priority',
+  PRODH:    'SAP SD: Product hierarchy code',
+  MVGR1:    'SAP SD: Material group 1 (pricing/reporting grouping)',
+  MVGR2:    'SAP SD: Material group 2 (pricing/reporting grouping)',
+  KONDM:    'SAP SD: Material pricing group',
+  KTGRM:    'SAP SD: Account assignment group for material (revenue account determination)',
+  PERNR:    'SAP HCM/SD: Personnel number (employee responsible / CSR ID)',
+  ERNAM_SD: 'SAP SD: Created by — sales rep user ID',
+  KOMKZ:    'SAP SD: Communication type or incompletion log key',
+  KONZS:    'SAP SD: Cumulative confirmed quantity (schedule lines)',
+
+  // ─────────────────────────────────────────────────────────────
+  // SALES SCHEDULE LINES (VBEP)
+  // ─────────────────────────────────────────────────────────────
+  EDATU:    'SAP SD: Schedule line delivery date (requested date from customer)',
+  WMENG_EP: 'SAP SD: Confirmed quantity on schedule line',
+
+  // ─────────────────────────────────────────────────────────────
+  // PARTNER FUNCTIONS (VBPA)
+  // ─────────────────────────────────────────────────────────────
+  PARVW:    'SAP SD: Partner function role (e.g. AG = sold-to, WE = ship-to, RE = invoice, RG = payer)',
+  KOSTA:    'SAP SD: Partner cost center (from partner function assignment)',
+  KOSTK:    'SAP SD: Contact person at partner (commission recipient)',
+  CUOBJ:    'SAP CA: Configuration object number (variant configuration)',
+  KMAT:     'SAP CA: Configurable material indicator',
+
+  // ─────────────────────────────────────────────────────────────
+  // DELIVERY HEADER (LIKP) & ITEM (LIPS)
+  // ─────────────────────────────────────────────────────────────
+  VSTEL:    'SAP LE: Shipping point (origin of shipment)',
+  ROUTE:    'SAP LE: Shipping route code',
+  TRAID:    'SAP LE: Means of transport ID (vehicle, trailer, or container ID)',
+  TRATY:    'SAP LE: Means of transport type',
+  TDLNR:    'SAP LE: Forwarding agent / carrier number',
+  WADAT:    'SAP LE: Planned goods issue date (scheduled ship date)',
+  WADAT_IST:'SAP LE: Actual goods issue date (actual ship date)',
+  LFIMG:    'SAP LE: Actual delivery quantity (in sales unit)',
+  LGMNG:    'SAP LE: Delivery quantity in storage unit of measure',
+  WBSTK:    'SAP LE: Overall goods movement status of delivery',
+  VGBEL:    'SAP SD/LE: Reference document number (preceding document, e.g. order for delivery)',
+  VGPOS:    'SAP SD/LE: Reference item number in preceding document',
+  ANZPK:    'SAP LE: Number of packages in delivery',
+  LFART:    'SAP LE: Delivery type (e.g. LF = outbound, LR = returns)',
+  KOMKZ_DEL:'SAP LE: Communication / incompletion key on delivery',
+  EXTWG:    'SAP LE/SD: External material group (customs / freight classification)',
+  WBSTA:    'SAP LE: Goods movement status at item level',
+
+  // ─────────────────────────────────────────────────────────────
+  // SHIPMENT / TRANSPORTATION (VEKP, VEPO, TKH, TKP)
+  // ─────────────────────────────────────────────────────────────
+  TKNUM:    'SAP LE-TRA: Shipment number (transportation planning document)',
+  TPNUM:    'SAP LE-TRA: Transportation planning point number',
+  TPRFO:    'SAP LE-TRA: Transportation planning routing',
+  TNDR_ACTP:'SAP LE-TRA: Tender accepted price / carrier award price',
+
+  // ─────────────────────────────────────────────────────────────
+  // CUSTOMER MASTER (KNA1, KNVV)
+  // ─────────────────────────────────────────────────────────────
+  NAME1_KNA1:'SAP SD: Customer name (primary name field from KNA1)',
+  NAME2_KNA1:'SAP SD: Customer name 2 (continuation from KNA1)',
+  ORT01_KNA1:'SAP SD: Customer city (from KNA1)',
+  REGIO_KNA1:'SAP SD: Customer region/state (from KNA1)',
+  BRSCH:    'SAP SD: Industry code / industry key of customer',
+  KVGR1:    'SAP SD: Customer group 1 (additional customer classification)',
+  KVGR2:    'SAP SD: Customer group 2 (additional customer classification)',
+
+  // ─────────────────────────────────────────────────────────────
+  // BILLING (VBRK, VBRP)
+  // ─────────────────────────────────────────────────────────────
+  FKART:    'SAP SD: Billing document type',
+  FKTYP:    'SAP SD: Billing category (invoice, credit memo, debit memo)',
+  FKIMG:    'SAP SD: Billing quantity',
+  ERSDA:    'SAP SD: Billing document creation date',
+
+  // ─────────────────────────────────────────────────────────────
+  // CLASSIFICATION / BATCH MANAGEMENT (AUSP, CABN, CAWN, KLAH)
+  // ─────────────────────────────────────────────────────────────
+  OBJEK:    'SAP CA: Object key being classified (e.g. material number or batch)',
+  KLART:    'SAP CA: Class type (001 = material class, 023 = batch class)',
+  ATNAM:    'SAP CA: Characteristic name (attribute name in classification)',
+  ATWRT:    'SAP CA: Characteristic value — alphanumeric value assigned',
+  ATWTB:    'SAP CA: Characteristic value description text',
+  ATZIS:    'SAP CA: Internal counter for characteristic value row (multiple values)',
+  MAFID:    'SAP CA: Object type indicator (K = class object, O = general object)',
+  ADZHL:    'SAP CA: Sequence number of characteristic value assignment',
+  CHARG:    'SAP MM/CA: Batch number',
+
+  // ─────────────────────────────────────────────────────────────
+  // FINANCIAL ACCOUNTING (BKPF, BSEG)
+  // ─────────────────────────────────────────────────────────────
+  BLART:    'SAP FI: Document type (e.g. SA = G/L, RE = vendor invoice, KZ = vendor payment)',
+  BUZEI:    'SAP FI: Line item number within accounting document',
+  DMBTR:    'SAP FI: Amount in local (company code) currency',
+  HKONT:    'SAP FI: General ledger account number',
+  ZUONR:    'SAP FI: Assignment field — reference used for clearing and reporting',
+  SGTXT:    'SAP FI: Line item text / posting description',
+  GSBER_FI: 'SAP FI: Business area (on FI document line)',
+
+};
+
+/**
+ * Look up a human-readable description for a SAP field name.
+ * Case-insensitive. Returns null if no glossary entry found,
+ * which signals the caller to fall back to generic 'Source field: X'.
+ *
+ * @param {string} fieldName - SAP technical field name (e.g. 'VBELN')
+ * @returns {string|null}
+ */
+function lookupSapField(fieldName) {
+  if (!fieldName) return null;
+  return SAP_FIELD_GLOSSARY[fieldName.toUpperCase()] || null;
+}
+
+// =============================================================
+// GENERIC FIELD GLOSSARY
+// Plain-language field names common in non-SAP Alteryx shops
+// (ticketing, POS, CRM, order, and shipment feeds). Checked after
+// the SAP glossary. Step toward the pluggable glossary packs in
+// BACKLOG #1; until then both lists ship together.
+// =============================================================
+const GENERIC_FIELD_GLOSSARY = {
+  // Events / ticketing
+  EVENT_ID:           'Event identifier (one row per game or event)',
+  EVENT_DATE:         'Calendar date of the event',
+  EVENT_NAME:         'Event name as published on the schedule',
+  OPPONENT:           'Visiting opponent for the game',
+  SEASON:             'Season year',
+  GAME_TYPE:          'Game type (regular season, postseason, exhibition)',
+  DAY_OF_WEEK:        'Day of week the event was played',
+  PROMOTION:          'Promotion or giveaway scheduled for the event',
+  TICKET_ID:          'Ticket identifier (one row per seat per event)',
+  ACCOUNT_ID:         'Ticketing account identifier (buyer of record)',
+  SECTION:            'Seating section',
+  PRICE_CODE:         'Ticket price code or price level',
+  TICKET_TYPE:        'Ticket type (season, plan, single game, group, comp)',
+  SALE_CHANNEL:       'Channel the ticket was sold through (box office, web, mobile, secondary)',
+  TICKET_PRICE:       'Face value paid for the ticket, in US dollars',
+  SCAN_STATUS:        'Gate scan status for the ticket (Scanned or Not Scanned)',
+  IS_SCANNED:         '1 when the ticket was scanned at a gate, else 0',
+  TICKETS_SOLD:       'Count of tickets sold (ticketed attendance)',
+  SCANNED_ATTENDANCE: 'Count of tickets scanned at the gates (people in the building)',
+  // Concessions / retail
+  STAND_ID:           'Concession stand or point-of-sale location',
+  ITEM_CATEGORY:      'Concession item category (food, beverage, alcohol, merchandise)',
+  NET_SALES:          'Concession net sales after discounts, before tax, in US dollars',
+  TRANSACTION_COUNT:  'Count of point-of-sale transactions',
+  PER_CAP:            'Per capita spend: net sales divided by scanned attendance',
+  // Season ticket plans / CRM
+  PLAN_TYPE:          'Season ticket plan type (full season, half season, mini plan)',
+  ACCOUNT_TYPE:       'Account type (individual or business)',
+  TENURE_YEARS:       'Years the account has held season tickets',
+  SEATS:              'Number of seats on the plan',
+  PLAN_SPEND:         'Total plan spend for the season, in US dollars',
+  RENEWAL_STATUS:     'Season ticket renewal status (renewed, cancelled, pending)',
+  // Orders / customers / shipments
+  ORDER_ID:           'Order identifier',
+  ORDER_DATE:         'Date the order was placed',
+  CUSTOMER_ID:        'Customer identifier',
+  ORDER_TOTAL:        'Order total in US dollars',
+  SHIP_DATE:          'Date the order shipped',
+  REGION:             'Sales region',
+  UNIT_PRICE:         'Net price per unit (net value divided by quantity)',
+};
+
+/**
+ * Column COMMENT lookup used by the SQL generators: SAP glossary
+ * first, then the generic glossary. Returns null when neither has
+ * an entry, which signals the caller to fall back to 'Source field: X'.
+ */
+function lookupFieldComment(fieldName) {
+  if (!fieldName) return null;
+  return lookupSapField(fieldName) || GENERIC_FIELD_GLOSSARY[fieldName.toUpperCase()] || null;
+}
+
+</script>
+<script>
+// =============================================================
+// SQL GENERATOR — Bronze / Silver / Gold
+// All three generators accept (state, cfg, sql) where:
+//   state = app state object
+//   cfg   = getConfig() result
+//   sql   = platform JSON .sql object
+// =============================================================
+
+function generateBronzeSQL(state, cfg, sql) {
+  const ns         = cfg[sql.namespaceConfigKey] || 'CLIENT_DB';
+  const quarantined = state.catalog.quarantined || [];
+  const lines      = [];
+  lines.push(`-- ================================================================`);
+  lines.push(`-- BRONZE LAYER — ${cfg.clientName || 'CLIENT'} — Raw Data Ingestion`);
+  lines.push(`-- ${sql.namespaceKeyword}: ${ns}`);
+  lines.push(`-- Generated: ${new Date().toISOString().split('T')[0]}`);
+  lines.push(`-- Source System: ${cfg.source}`);
+  lines.push(`-- ================================================================`);
+  if (quarantined.length > 0) {
+    lines.push('');
+    lines.push(`-- ⚠ QUARANTINED SOURCES (excluded — manual review required):`);
+    quarantined.forEach(q => lines.push(`--   ${q.primaryTable} [${q.workflow}]: ${q.reason}`));
+  }
+  lines.push('');
+  lines.push(`${sql.useKeyword} ${ns};`);
+  lines.push(`CREATE SCHEMA IF NOT EXISTS ${cfg.bronze};`);
+  lines.push(`USE SCHEMA ${cfg.bronze};`);
+  lines.push('');
+
+  // PHASE 1.5 EXTENSION POINT: replace flat source list with graph-traversal join chain
+  Object.values(state.catalog.sources).forEach(src => {
+    const tableName = qualifiedTable(ns, cfg.bronze, src.tableId);
+    const fieldList = Object.values(src.fields);
+    lines.push(`-- ----------------------------------------------------------------`);
+    lines.push(`-- Source: ${src.rawTable}`);
+    lines.push(`-- Workflows: ${src.workflows.join(', ')}`);
+    if (src.fieldConflicts.length > 0) {
+      lines.push(`-- ⚠ Field type conflicts resolved: ${src.fieldConflicts.map(c => c.field).join(', ')}`);
+    }
+    lines.push(`-- ----------------------------------------------------------------`);
+    const bronzeTableComment = `Migrated from Alteryx. Bronze raw ingestion layer. Source: ${src.rawTable}. Workflows: ${src.workflows.join(', ')}. Generated by Resultant Alteryx Migration Tool.`;
+    const inlineColComment = (origName, conflicted) => {
+      const glossary = lookupFieldComment(origName);
+      const base = glossary || `Source field: ${origName}`;
+      const note = conflicted ? ' (type conflict resolved)' : '';
+      return ` COMMENT '${sqlString(base + note)}'`;
+    };
+    lines.push(`CREATE OR REPLACE TABLE ${tableName} (`);
+    lines.push(`    -- Audit columns`);
+    lines.push(`    _src_load_ts        ${sql.auditTs} COMMENT 'Pipeline metadata: record load timestamp',`);
+    lines.push(`    _src_system         ${sql.types.V_WString === 'STRING' ? 'STRING' : 'VARCHAR(50)'}  COMMENT 'Pipeline metadata: source system identifier',`);
+    lines.push(`    _src_workflow       ${sql.types.V_WString === 'STRING' ? 'STRING' : 'VARCHAR(255)'} COMMENT 'Pipeline metadata: originating Alteryx workflow name',`);
+    lines.push('');
+    lines.push(`    -- Source columns`);
+    fieldList.forEach((f, i) => {
+      const comma   = i < fieldList.length - 1 ? ',' : '';
+      const colCmt  = inlineColComment(f.name, f.conflict);
+      lines.push(`    ${quoteField(f.name, sql).padEnd(30)} ${f.platformType}${colCmt}${comma}`);
+    });
+    // TBLPROPERTIES with migration provenance (Databricks only)
+    const provenanceProps = buildTblProperties(sql, [
+      ['migrated_from_alteryx', 'true'],
+      ['source_workflow', src.workflows[0]],
+      ['migration_date', new Date().toISOString().split('T')[0]],
+      ['source_table', src.rawTable],
+    ]);
+    lines.push(`)${sql.ddlSuffix}`);
+    lines.push(`${tableCommentClause(bronzeTableComment, sql)}${provenanceProps};`);
+    lines.push('');
+
+    // INSERT from source query if available
+    if (src.queries.length > 0) {
+      const rawQ = src.queries[0];
+      const cleanQuery = rawQ.includes('|||') ? rawQ.split('|||').slice(1).join('|||').trim() : rawQ;
+      if (cleanQuery && cleanQuery.toLowerCase().includes('select')) {
+        lines.push(`-- Load: ${tableName}`);
+        lines.push(`INSERT INTO ${tableName} (_src_workflow, ${fieldList.map(f => f.name).join(', ')})`);
+        lines.push(`SELECT`);
+        lines.push(`    '${src.workflows[0]}' AS _src_workflow,`);
+        lines.push(`    ${fieldList.map(f => f.name).join(',\n    ')}`);
+        lines.push(`FROM (`);
+        cleanQuery.split('\n').forEach(l => lines.push(`    ${l}`));
+        lines.push(`);`);
+        lines.push('');
+      }
+    }
+  });
+  return lines.join('\n');
+}
+
+function generateSilverSQL(state, cfg, sql) {
+  const ns    = cfg[sql.namespaceConfigKey] || 'CLIENT_DB';
+  const lines = [];
+  lines.push(`-- ================================================================`);
+  lines.push(`-- SILVER LAYER — ${cfg.clientName || 'CLIENT'} — Conformed & Transformed`);
+  lines.push(`-- ${sql.namespaceKeyword}: ${ns}`);
+  lines.push(`-- Generated: ${new Date().toISOString().split('T')[0]}`);
+  lines.push(`-- Pattern: SCD Type 2 with hash-based change detection`);
+  lines.push(`-- ================================================================`);
+  lines.push('');
+  lines.push(`${sql.useKeyword} ${ns};`);
+  lines.push(`CREATE SCHEMA IF NOT EXISTS ${cfg.silver};`);
+  lines.push(`USE SCHEMA ${cfg.silver};`);
+  lines.push('');
+
+  Object.values(state.workflows).forEach(workflow => {
+    const quarantinedNames = new Set(
+    (state.catalog.quarantined || [])
+    .filter(q => q.workflow === workflow.name)
+  .map(q => q.primaryTable)
+  );
+  const silverName = qualifiedTable(ns, cfg.silver, sanitizeId(workflow.name));
+
+  // Use graph-resolved source order if available, else fall back to original
+    const orderedSrcs   = workflow._orderedSources || workflow.sources;
+  const validSources  = orderedSrcs.filter(s => classifySource(s).type === 'sql');
+  // Use graph-resolved join chain if available
+  const joinChain     = workflow._joinChain || [];
+  const orphanedTools = workflow._orphanedTools || [];
+
+  lines.push(`-- ----------------------------------------------------------------`);
+  lines.push(`-- Silver Entity: ${workflow.name}`);
+  lines.push(`-- Sources (join order): ${validSources.map(s => s.primaryTable).join(' → ')}`);
+    lines.push(`-- Joins: ${workflow.joins.length} | Formulas: ${workflow.formulas.length} | Filters: ${workflow.filters.length}`);
+  if (quarantinedNames.size > 0) {
+    lines.push(`-- ⚠ Quarantined sources excluded: ${[...quarantinedNames].join(', ')}`);
+  }
+  if (orphanedTools.length > 0) {
+  lines.push(`-- ⚠ Orphaned tools (no downstream connection): ${orphanedTools.join(', ')} — review manually`);
+  }
+  lines.push(`-- ----------------------------------------------------------------`);
+
+  // Collect fields from sources + formulas
+  const allFields = {};
+  workflow.sources.forEach(src => {
+  src.fields.forEach(f => {
+    if (f.name && !allFields[f.name.toUpperCase()]) {
+        allFields[f.name.toUpperCase()] = { name: f.name, platformType: mapToPlatformType(f.type, f.size, f.scale, sql) };
+      }
+    });
+    });
+  workflow.formulas.forEach(f => {
+    if (f.field && !allFields[f.field.toUpperCase()]) {
+      allFields[f.field.toUpperCase()] = { name: f.field, platformType: mapToPlatformType(f.type, null, null, sql) };
+    }
+  });
+  const fieldList = Object.values(allFields);
+  const strType   = sql.types.V_WString === 'STRING' ? 'STRING' : 'VARCHAR(255)';
+
+  const silverTableComment = `Migrated from Alteryx. Silver conformed layer — SCD Type 2. Workflow: ${workflow.name}. Sources: ${validSources.map(s => s.primaryTable).join(', ')}. Generated by Resultant Alteryx Migration Tool.`;
+  lines.push(`CREATE OR REPLACE TABLE ${silverName} (`);
+  lines.push(`    -- SCD Type 2 control columns`);
+  lines.push(`    _sk                 ${strType}     NOT NULL COMMENT 'Surrogate key: MD5 hash of business key fields',`);
+  lines.push(`    _bk                 ${strType} COMMENT 'Business key: natural identifier from source',`);
+  lines.push(`    _is_current         BOOLEAN       DEFAULT TRUE COMMENT 'SCD Type 2: TRUE for active record',`);
+  lines.push(`    _valid_from         ${sql.auditTs.split(' ')[0]} COMMENT 'SCD Type 2: row effective start timestamp',`);
+  lines.push(`    _valid_to           ${sql.auditTs.split(' ')[0]} COMMENT 'SCD Type 2: row expiry timestamp (NULL = current)',`);
+  lines.push(`    _row_hash           ${strType} COMMENT 'Change detection: MD5 hash of all business columns',`);
+  lines.push(`    _src_workflow       ${strType} COMMENT 'Pipeline metadata: originating Alteryx workflow name',`);
+  lines.push(`    _silver_load_ts     ${sql.auditTs.split(' ')[0]} COMMENT 'Pipeline metadata: record load timestamp',`);
+  lines.push('');
+  lines.push(`    -- Business columns`);
+  fieldList.forEach((f, i) => {
+    const comma = i < fieldList.length - 1 ? ',' : '';
+    lines.push(`    ${quoteField(f.name, sql).padEnd(30)} ${f.platformType} COMMENT '${sqlString(lookupFieldComment(f.name) || `Source field: ${f.name}`)}'${comma}`);
+  });
+  const silverProvenanceProps = buildTblProperties(sql, [
+    ['migrated_from_alteryx', 'true'],
+    ['source_workflow', workflow.name],
+    ['migration_date', new Date().toISOString().split('T')[0]],
+    ['layer', 'silver'],
+    // _is_current uses a column DEFAULT, which needs this Delta table feature
+    ...Object.entries(sql.silverTblproperties || {}),
+  ]);
+  lines.push(`)${sql.ddlSuffix}`);
+  lines.push(`${tableCommentClause(silverTableComment, sql)}${silverProvenanceProps};`);
+  lines.push('');
+
+  // Staging view
+  lines.push(`CREATE OR REPLACE VIEW ${silverName}_stg AS`);
+  lines.push(`SELECT`);
+
+  const aggActions = new Set(['Sum','Avg','Average','AvgNo0','Count','CountDistinct','Min','Max','First','Last','Median','Concat','ConcatDistinct']);
+    const silverFormulas = workflow.formulas.filter(f => {
+    if (!f.expression) return false;
+  const trimmed = f.expression.trim();
+    for (const action of aggActions) {
+        if (new RegExp(`^${action}\\s*\\(`, 'i').test(trimmed)) return false;
+    }
+    return true;
+  });
+
+  silverFormulas.forEach(f => {
+      lines.push(`    ${translateAlteryxFormula(f.expression, sql)} AS ${quoteField(f.field, sql)},  -- formula`);
+  });
+
+  // Qualify each column with the alias of the first joined source that carries it,
+  // so shared join keys (event_id, customer_id) are not ambiguous.
+  const fieldAlias = {};
+  validSources.forEach((s, i) => {
+    (s.fields || []).forEach(f => {
+      const k = (f.name || '').toUpperCase();
+      if (k && !(k in fieldAlias)) fieldAlias[k] = `s${i}`;
+    });
+  });
+  const formulaFields = new Set(workflow.formulas.map(f => f.field?.toUpperCase()));
+  const passThrough   = fieldList.filter(f => !formulaFields.has(f.name.toUpperCase()));
+  if (passThrough.length === 0 && lines[lines.length - 1].includes(',  -- formula')) {
+    lines[lines.length - 1] = lines[lines.length - 1].replace(',  -- formula', '  -- formula');
+  }
+  passThrough.forEach((f, i) => {
+    const alias = fieldAlias[f.name.toUpperCase()];
+    const ref   = alias ? `${alias}.${quoteField(f.name, sql)}` : quoteField(f.name, sql);
+    const sep   = i < passThrough.length - 1 ? ',' : '';
+    lines.push(`    ${ref}${alias ? ` AS ${quoteField(f.name, sql)}` : ''}${sep}`);
+  });
+
+  const firstValidSrc = validSources[0];
+  lines.push(`FROM ${qualifiedTable(ns, cfg.bronze, firstValidSrc ? sanitizeId(firstValidSrc.primaryTable) : 'source')} s0`);
+
+  // Use graph-resolved join chain when available; fall back to index-based matching
+  if (joinChain.length > 0) {
+  joinChain.forEach((jc, idx) => {
+    if (jc.leftKeys && jc.leftKeys.length > 0 && jc.rightSourceTable) {
+        const joinTable = qualifiedTable(ns, cfg.bronze, sanitizeId(jc.rightSourceTable));
+          // Determine alias: find which validSource index this right table corresponds to
+        const rightIdx  = validSources.findIndex(s => sanitizeId(s.primaryTable) === sanitizeId(jc.rightSourceTable));
+      const alias     = rightIdx >= 0 ? `s${rightIdx}` : `s${idx + 1}`;
+        const onClause  = jc.leftKeys.map((k, i) => {
+          const rk = jc.rightKeys[i] || k;
+          return `s0.${quoteField(k, sql)} = ${alias}.${quoteField(rk, sql)}`;
+          }).join(' AND ');
+        lines.push(`INNER JOIN ${joinTable} ${alias} ON ${onClause}`);
+      }
+  });
+  } else {
+  // Legacy fallback: sequential source matching
+    workflow.joins.slice(0, 5).forEach((j, idx) => {
+      if (j.leftKeys.length > 0) {
+          const joinSrc   = validSources[idx + 1];
+          const joinTable = joinSrc
+            ? qualifiedTable(ns, cfg.bronze, sanitizeId(joinSrc.primaryTable))
+            : qualifiedTable(ns, cfg.bronze, `source_${idx + 1}`);
+          const onClause  = j.leftKeys.map((k, i) => {
+            const rk = j.rightKeys[i] || k;
+            return `s0.${quoteField(k, sql)} = s${idx + 1}.${quoteField(rk, sql)}`;
+          }).join(' AND ');
+          lines.push(`INNER JOIN ${joinTable} s${idx + 1} ON ${onClause}`);
+        }
+      });
+    }
+
+    workflow.filters.slice(0, 3).forEach((f, idx) => {
+      if (f.expression) lines.push(`${idx === 0 ? 'WHERE' : 'AND'} ${translateFilterExpression(f.expression, sql)}`);
+    });
+    lines.push(`;`);
+    lines.push('');
+
+    // SCD merge — diverges by platform
+    if (sql.scdMergePattern === 'stored_procedure') {
+      _generateSnowflakeScdProcedure(lines, silverName, fieldList, workflow, cfg, sql);
+    } else {
+      _generateDatabricksScdStatements(lines, silverName, fieldList, workflow, cfg, sql);
+    }
+    lines.push('');
+  });
+  return lines.join('\n');
+}
+
+function _generateSnowflakeScdProcedure(lines, silverName, fieldList, workflow, cfg, sql) {
+  lines.push(`CREATE OR REPLACE PROCEDURE ${cfg.silver}.merge_${sanitizeId(workflow.name)}()`);
+  lines.push(`RETURNS STRING LANGUAGE SQL AS`);
+  lines.push(`$$`);
+  lines.push(`BEGIN`);
+  lines.push(`    UPDATE ${silverName} t SET _is_current = FALSE, _valid_to = CURRENT_TIMESTAMP()`);
+  lines.push(`    FROM ${silverName}_stg s WHERE t._bk = s._bk::VARCHAR AND t._is_current = TRUE AND t._row_hash != MD5(s::VARCHAR);`);
+  lines.push('');
+  lines.push(`    INSERT INTO ${silverName}`);
+  lines.push(`    SELECT MD5(CONCAT_WS('||', ${fieldList.slice(0, 2).map(f => f.name).join(', ')})) AS _sk,`);
+  lines.push(`        ${fieldList.length > 0 ? fieldList[0].name : 'NULL'}::VARCHAR AS _bk,`);
+  lines.push(`        TRUE, CURRENT_TIMESTAMP(), NULL, MD5(s::VARCHAR), '${workflow.name}', CURRENT_TIMESTAMP(),`);
+  lines.push(`        ${fieldList.map(f => quoteField(f.name, sql)).join(', ')}`);
+  lines.push(`    FROM ${silverName}_stg s LEFT JOIN ${silverName} t ON s._bk::VARCHAR = t._bk AND t._is_current = TRUE`);
+  lines.push(`    WHERE t._bk IS NULL OR t._row_hash != MD5(s::VARCHAR);`);
+  lines.push(`    RETURN 'Silver merge complete: ' || CURRENT_TIMESTAMP();`);
+  lines.push(`END;`);
+  lines.push(`$$;`);
+}
+
+function _generateDatabricksScdStatements(lines, silverName, fieldList, workflow, cfg, sql) {
+  const bkField = fieldList.length > 0 ? fieldList[0].name : 'id';
+  lines.push(`-- SCD Type 2 merge: expire changed rows`);
+  lines.push(`UPDATE ${silverName} t`);
+  lines.push(`SET t._is_current = FALSE, t._valid_to = CURRENT_TIMESTAMP()`);
+  lines.push(`WHERE t._is_current = TRUE`);
+  lines.push(`  AND EXISTS (`);
+  lines.push(`    SELECT 1 FROM ${silverName}_stg s`);
+  lines.push(`    WHERE s.${quoteField(bkField, sql)}::STRING = t._bk`);
+  lines.push(`      AND MD5(TO_JSON(STRUCT(s.*))) != t._row_hash`);
+  lines.push(`  );`);
+  lines.push('');
+  lines.push(`-- SCD Type 2 merge: insert new / changed rows`);
+  lines.push(`INSERT INTO ${silverName}`);
+  lines.push(`SELECT`);
+  lines.push(`    MD5(CONCAT_WS('||', ${fieldList.slice(0, 2).map(f => quoteField(f.name, sql)).join(', ')})) AS _sk,`);
+  lines.push(`    ${quoteField(bkField, sql)}::STRING AS _bk, TRUE AS _is_current,`);
+  lines.push(`    CURRENT_TIMESTAMP() AS _valid_from, NULL AS _valid_to,`);
+  lines.push(`    MD5(TO_JSON(STRUCT(s.*))) AS _row_hash,`);
+  lines.push(`    '${workflow.name}' AS _src_workflow,`);
+  lines.push(`    CURRENT_TIMESTAMP() AS _silver_load_ts,`);
+  lines.push(`    ${fieldList.map(f => `s.${quoteField(f.name, sql)}`).join(', ')}`);
+  lines.push(`FROM ${silverName}_stg s`);
+  lines.push(`LEFT JOIN ${silverName} t ON s.${quoteField(bkField, sql)}::STRING = t._bk AND t._is_current = TRUE`);
+  lines.push(`WHERE t._bk IS NULL OR t._row_hash != MD5(TO_JSON(STRUCT(s.*)));`);
+}
+
+function generateGoldSQL(state, cfg, sql) {
+  const ns    = cfg[sql.namespaceConfigKey] || 'CLIENT_DB';
+  const lines = [];
+  lines.push(`-- ================================================================`);
+  lines.push(`-- GOLD LAYER — ${cfg.clientName || 'CLIENT'} — Business Aggregations`);
+  lines.push(`-- ${sql.namespaceKeyword}: ${ns}`);
+  lines.push(`-- Generated: ${new Date().toISOString().split('T')[0]}`);
+  lines.push(`-- ================================================================`);
+  lines.push('');
+  lines.push(`${sql.useKeyword} ${ns};`);
+  lines.push(`CREATE SCHEMA IF NOT EXISTS ${cfg.gold};`);
+  lines.push(`USE SCHEMA ${cfg.gold};`);
+  lines.push('');
+
+  Object.values(state.workflows).forEach(workflow => {
+    const silverSrc = qualifiedTable(ns, cfg.silver, sanitizeId(workflow.name));
+
+    // Graph-aware: collapse Summarize tools sharing the same output path into one Gold table
+    const goldGroups = consolidateGoldAggregations(workflow);
+
+    goldGroups.forEach(({ goldName: baseName, aggregations: aggs }) => {
+      const goldName = qualifiedTable(ns, cfg.gold, baseName);
+
+      // Merge all group-by and metric columns across collapsed aggs
+      const mergedGroupBy = [...new Set(aggs.flatMap(a => a.groupBy))];
+      const mergedMetrics = [];
+      const seenMetricKeys = new Set();
+      aggs.flatMap(a => a.metrics).forEach(m => {
+        const key = `${m.action}::${m.field}`;
+        if (!seenMetricKeys.has(key)) { seenMetricKeys.add(key); mergedMetrics.push(m); }
+      });
+
+      const aggSummary = aggs.map((a, i) =>
+        `Agg ${i + 1}: GroupBy[${a.groupBy.join(', ') || 'N/A'}] Metrics[${a.metrics.map(m => `${m.action}(${m.field})`).join(', ') || 'N/A'}]`
+      ).join(' | ');
+
+      lines.push(`-- ----------------------------------------------------------------`);
+      lines.push(`-- Gold Entity: ${baseName}  (${aggs.length} Summarize tool${aggs.length > 1 ? 's collapsed' : ''})`);
+      lines.push(`-- ${aggSummary}`);
+      lines.push(`-- ----------------------------------------------------------------`);
+      const goldTableComment = `Migrated from Alteryx. Gold aggregation layer. Workflow: ${workflow.name}. Metrics: ${mergedMetrics.map(m => `${m.action}(${m.field})`).join(', ')}. Group by: ${mergedGroupBy.join(', ') || 'N/A'}. Generated by Resultant Alteryx Migration Tool.`;
+      lines.push(`CREATE OR REPLACE TABLE ${goldName} (`);
+      lines.push(`    report_date         ${sql.goldDateType} COMMENT 'Reporting dimension: date this record was generated',`);
+      lines.push(`    report_month        ${sql.goldMonthType} COMMENT 'Reporting dimension: YYYY-MM month for MTD aggregations',`);
+      lines.push(`    report_year         ${sql.goldYearType} COMMENT 'Reporting dimension: year for YTD aggregations',`);
+      mergedGroupBy.forEach(g => {
+        const alias = g.replace(/[^a-zA-Z0-9_]/g, '_').toLowerCase();
+        lines.push(`    ${alias.padEnd(30)} ${sql.goldDimType} COMMENT '${sqlString(lookupFieldComment(g) || `Group-by dimension from Alteryx Summarize: ${g}`)}',`);
+      });
+      mergedMetrics.forEach(m => {
+        const alias = (m.rename || m.field).replace(/[^a-zA-Z0-9_]/g, '_').toLowerCase();
+        const aggLabel = m.action === 'CountDistinct' ? `COUNT(DISTINCT ${m.field})` : `${m.action}(${m.field})`;
+        lines.push(`    ${alias.padEnd(30)} ${getAggResultType(m.action, sql)} COMMENT '${sqlString(`KPI metric: ${aggLabel} from Alteryx Summarize`)}',`);
+      });
+      lines.push(`    _gold_load_ts       ${sql.goldTsType} COMMENT 'Pipeline metadata: Gold layer load timestamp'`);
+      lines.push(`)${sql.ddlSuffix}`);
+      lines.push(tableCommentClause(goldTableComment, sql));
+      if (sql.liquidClustering) {
+        // Liquid clustering: up to 4 keys, not combinable with PARTITIONED BY or ZORDER
+        const clusterKeys = ['report_date', ...mergedGroupBy.map(goldAlias)].slice(0, 4);
+        lines.push(`CLUSTER BY (${clusterKeys.join(', ')})`);
+      } else if (sql.partitionBy && mergedGroupBy.length > 0) {
+        lines.push(`PARTITIONED BY (report_year, report_month)`);
+      }
+      const goldProvenanceProps = buildTblProperties(sql, [
+        ['migrated_from_alteryx', 'true'],
+        ['source_workflow', workflow.name],
+        ['migration_date', new Date().toISOString().split('T')[0]],
+        ['layer', 'gold'],
+      ]);
+      lines.push(`${goldProvenanceProps.replace(/^\n/, '')};`);
+      lines.push('');
+
+      lines.push(`INSERT INTO ${goldName}`);
+      lines.push(`SELECT`);
+      lines.push(`    ${sql.currentDate}                              AS report_date,`);
+      lines.push(`    ${sql.reportMonthFmt}                           AS report_month,`);
+      lines.push(`    YEAR(${sql.currentDate})                        AS report_year,`);
+      mergedGroupBy.forEach(g => {
+        lines.push(`    ${forceQuoteField(g, sql)} AS ${g.replace(/[^a-zA-Z0-9_]/g, '_').toLowerCase()},`);
+      });
+      mergedMetrics.forEach((m, i) => {
+        const isLast  = i === mergedMetrics.length - 1;
+        const aggExpr = m.action === 'CountDistinct'
+          ? `COUNT(DISTINCT ${forceQuoteField(m.field, sql)})`
+          : `${mapAggFunction(m.action, sql)}(${forceQuoteField(m.field, sql)})`;
+        const alias   = (m.rename || m.field).replace(/[^a-zA-Z0-9_]/g, '_').toLowerCase();
+        lines.push(`    ${aggExpr} AS ${alias},`);
+      });
+      lines.push(`    ${sql.currentTimestamp} AS _gold_load_ts`);
+      lines.push(`FROM ${silverSrc} WHERE _is_current = TRUE`);
+      lines.push(mergedGroupBy.length > 0
+        ? `GROUP BY report_date, report_month, report_year, ${mergedGroupBy.map(g => forceQuoteField(g, sql)).join(', ')};`
+        : `GROUP BY report_date, report_month, report_year;`);
+      lines.push('');
+
+      // Platform-specific post-load hints
+      if (sql.clusterByComment && mergedGroupBy.length > 0) {
+        lines.push(`-- CLUSTER BY suggestion for large Gold tables:`);
+        lines.push(`-- ALTER TABLE ${goldName} CLUSTER BY (report_date, ${mergedGroupBy[0].replace(/[^a-zA-Z0-9_]/g,'_').toLowerCase()});`);
+      }
+      if (sql.optimizeZorder) {
+        const zorderField = mergedGroupBy.length > 0 ? mergedGroupBy[0].replace(/[^a-zA-Z0-9_]/g,'_').toLowerCase() : 'report_date';
+        lines.push(`-- OPTIMIZE ${goldName} ZORDER BY (${zorderField});  -- run post-load`);
+      }
+
+      const vwBase = qualifiedTable(ns, cfg.gold, `vw_${baseName}`);
+      lines.push(`CREATE OR REPLACE VIEW ${vwBase}_current AS SELECT * FROM ${goldName} WHERE report_date = ${sql.currentDate};`);
+      lines.push(`CREATE OR REPLACE VIEW ${vwBase}_mtd     AS SELECT * FROM ${goldName} WHERE report_month = ${sql.reportMonthFilter};`);
+      lines.push(`CREATE OR REPLACE VIEW ${vwBase}_ytd     AS SELECT * FROM ${goldName} WHERE report_year = YEAR(${sql.currentDate});`);
+      lines.push('');
+    });
+  });
+  return lines.join('\n');
+}
+
+</script>
+<script>
+// =============================================================
+// METRIC VIEW GENERATOR — Unity Catalog metric views (Databricks)
+// One metric view per Gold entity. Source = the Silver table
+// (current SCD rows), dimensions = the Alteryx Summarize group-by
+// fields, measures = the Summarize metrics. Genie and Databricks
+// SQL/dashboards resolve KPIs from these certified definitions
+// before falling back to column comments.
+//
+// Ratio KPIs: when a Summarize metric aggregates a Formula field
+// shaped like [A] / [B] (per cap, average ticket price, fill rate),
+// the measure is written as SUM(A) / SUM(B). That is the correct
+// rollup at any grain; averaging the row-level ratio is not.
+//
+// Syntax: CREATE OR REPLACE VIEW ... WITH METRICS LANGUAGE YAML,
+// YAML version 1.1 (comment, display_name, synonyms supported).
+// =============================================================
+
+const METRIC_VIEW_YAML_VERSION = '1.1';
+
+// YAML double-quoted scalar (JSON strings are valid YAML)
+function yamlStr(s) { return JSON.stringify(String(s == null ? '' : s)); }
+
+// Display label: SAP codes get the short glossary label (WERKS -> Plant code), others are humanized
+function displayLabel(name) {
+  const sap = lookupSapField(name);
+  if (sap) return sap.replace(/^SAP[^:]*:\s*/, '').split(/\s[(—]|,| of /)[0].trim();
+  return humanizeName(name);
+}
+
+function humanizeName(name) {
+  const s = String(name || '').replace(/[_\s]+/g, ' ').trim().toLowerCase();
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+// Find a [A] / [B] formula that produces this field, if any
+function findRatioFormula(workflow, fieldName) {
+  const f = (workflow.formulas || []).find(x => x.field && x.field.toUpperCase() === String(fieldName).toUpperCase());
+  if (!f || !f.expression) return null;
+  const m = f.expression.match(/^\s*\[([^\]]+)\]\s*\/\s*\[([^\]]+)\]\s*$/);
+  return m ? { numerator: m[1], denominator: m[2] } : null;
+}
+
+function metricViewMeasure(metric, workflow, sql) {
+  const q     = name => forceQuoteField(name, sql);
+  const name  = goldAlias(metric.rename || metric.field);
+  const ratio = findRatioFormula(workflow, metric.field);
+  if (ratio) {
+    return {
+      name,
+      expr: `SUM(${q(ratio.numerator)}) / NULLIF(SUM(${q(ratio.denominator)}), 0)`,
+      comment: `${lookupFieldComment(metric.field) || humanizeName(metric.field)}. Ratio of sums (SUM(${ratio.numerator}) / SUM(${ratio.denominator})), correct at any grain. The Alteryx workflow used ${metric.action}(${metric.field}), an average of row-level ratios.`,
+      ratio: true,
+    };
+  }
+  let expr;
+  switch (metric.action) {
+    case 'CountDistinct': expr = `COUNT(DISTINCT ${q(metric.field)})`; break;
+    case 'Count':         expr = `COUNT(${q(metric.field)})`; break;
+    case 'Avg':
+    case 'Average':       expr = `AVG(${q(metric.field)})`; break;
+    case 'AvgNo0':        expr = `AVG(NULLIF(${q(metric.field)}, 0))`; break;
+    case 'Median':        expr = `MEDIAN(${q(metric.field)})`; break;
+    default:              expr = `${mapAggFunction(metric.action, sql)}(${q(metric.field)})`;
+  }
+  const base = lookupFieldComment(metric.field) || `Source field: ${metric.field}`;
+  return {
+    name,
+    expr,
+    comment: `${base}. Aggregation: ${expr.split('(')[0].trim()}${metric.action === 'CountDistinct' ? ' DISTINCT' : ''}. Migrated from Alteryx Summarize.`,
+    ratio: false,
+  };
+}
+
+// Names used in the UI and export list
+function metricViewName(baseName) {
+  return `${baseName.replace(/_gold(_\d+)?$/, '$1')}_metrics`;
+}
+
+function generateMetricViewSQL(state, cfg, sql) {
+  const ns    = cfg[sql.namespaceConfigKey] || 'CLIENT_CATALOG';
+  const lines = [];
+  lines.push(`-- ================================================================`);
+  lines.push(`-- METRIC VIEWS — ${cfg.clientName || 'CLIENT'} — Unity Catalog Business Semantics`);
+  lines.push(`-- ${sql.namespaceKeyword}: ${ns}`);
+  lines.push(`-- Generated: ${new Date().toISOString().split('T')[0]}`);
+  lines.push(`-- One certified metric view per Gold entity. Genie, AI/BI dashboards,`);
+  lines.push(`-- and SQL all read the same KPI definition. Requires DBR 16.4+ or a`);
+  lines.push(`-- current SQL warehouse. Query with MEASURE(), e.g.`);
+  lines.push(`--   SELECT dim, MEASURE(kpi) FROM <view> GROUP BY ALL;`);
+  lines.push(`-- ================================================================`);
+  lines.push('');
+  lines.push(`${sql.useKeyword} ${ns};`);
+  lines.push(`USE SCHEMA ${cfg.gold};`);
+  lines.push('');
+
+  let count = 0;
+  Object.values(state.workflows).forEach(workflow => {
+    const silverSrc = qualifiedTable(ns, cfg.silver, sanitizeId(workflow.name));
+    consolidateGoldAggregations(workflow).forEach(({ goldName: baseName, aggregations: aggs }) => {
+      const groupBy = [...new Set(aggs.flatMap(a => a.groupBy))];
+      const seen    = new Set();
+      const metrics = [];
+      aggs.flatMap(a => a.metrics).forEach(m => {
+        const key = `${m.action}::${m.field}`;
+        if (!seen.has(key)) { seen.add(key); metrics.push(m); }
+      });
+      if (metrics.length === 0) return;
+      count++;
+
+      const mvName   = qualifiedTable(ns, cfg.gold, metricViewName(baseName));
+      const measures = metrics.map(m => metricViewMeasure(m, workflow, sql));
+
+      lines.push(`-- ----------------------------------------------------------------`);
+      lines.push(`-- Metric view: ${metricViewName(baseName)}  (from Alteryx workflow: ${workflow.name})`);
+      measures.filter(m => m.ratio).forEach(m =>
+        lines.push(`-- Note: ${m.name} is a ratio KPI, written as a ratio of sums. Check it against the Alteryx output.`));
+      lines.push(`-- ----------------------------------------------------------------`);
+      lines.push(`CREATE OR REPLACE VIEW ${mvName}`);
+      lines.push(`WITH METRICS`);
+      lines.push(`LANGUAGE YAML`);
+      lines.push(`AS $$`);
+      lines.push(`version: ${METRIC_VIEW_YAML_VERSION}`);
+      lines.push(`comment: ${yamlStr(`KPIs migrated from the Alteryx workflow "${workflow.name}". Generated by the Resultant Alteryx Migration Tool.`)}`);
+      lines.push(`source: ${silverSrc}`);
+      lines.push(`filter: _is_current = TRUE`);
+      if (groupBy.length > 0) {
+        lines.push(`dimensions:`);
+        groupBy.forEach(g => {
+          lines.push(`  - name: ${goldAlias(g)}`);
+          lines.push(`    expr: ${yamlStr(forceQuoteField(g, sql))}`);
+          lines.push(`    display_name: ${yamlStr(displayLabel(g))}`);
+          lines.push(`    comment: ${yamlStr(lookupFieldComment(g) || `Group-by dimension from Alteryx Summarize: ${g}`)}`);
+        });
+      }
+      lines.push(`measures:`);
+      measures.forEach(m => {
+        lines.push(`  - name: ${m.name}`);
+        lines.push(`    expr: ${yamlStr(m.expr)}`);
+        lines.push(`    display_name: ${yamlStr(humanizeName(m.name))}`);
+        lines.push(`    comment: ${yamlStr(m.comment)}`);
+      });
+      lines.push(`$$;`);
+      lines.push('');
+    });
+  });
+
+  if (count === 0) lines.push(`-- No Summarize tools found, so there are no KPIs to define as metric views.`);
+  return lines.join('\n');
+}
+
+</script>
+<script>
+// =============================================================
+// APP — State, UI wiring, renderers, session save/load
+// PLATFORM constant is injected by build.py at build time.
+// SQL_CONFIG is the platform JSON .sql object, also injected.
+// =============================================================
+
+// STATE — injected PLATFORM constant drives all SQL dialect decisions
+const state = {
+  workflows: {},
+  macros: {},
+  catalog: {
+    sources:       {},
+    conflicts:     [],
+    mergedAliases: {},
+    quarantined:   []
+  }
+};
+
+function getConfig() {
+  const nsFld = document.getElementById('cfg-namespace') || document.getElementById('cfg-database') || document.getElementById('cfg-catalog');
+  return {
+    clientName:                 document.getElementById('cfg-client').value  || 'CLIENT',
+    [SQL_CONFIG.namespaceConfigKey]: nsFld ? nsFld.value : 'CLIENT_DB',
+    source:                     document.getElementById('cfg-source').value  || 'Source system',
+    bronze:                     document.getElementById('cfg-bronze').value  || 'bronze',
+    silver:                     document.getElementById('cfg-silver').value  || 'silver',
+    gold:                       document.getElementById('cfg-gold').value    || 'gold'
+  };
+}
+
+// =============================================================
+// FILE HANDLING
+// =============================================================
+function handleFiles(event) { processFiles(Array.from(event.target.files)); event.target.value = ''; }
+
+function processFiles(files) {
+  const readers = files.map(file => new Promise(resolve => {
+    const reader  = new FileReader();
+    reader.onload = e => resolve({ name: file.name, content: e.target.result });
+    reader.readAsText(file);
+  }));
+  Promise.all(readers).then(results => {
+    results.forEach(({ name, content }) => {
+      const parsed = parseAlteryxFile(content, name);
+      if (name.toLowerCase().endsWith('.yxmc')) { state.macros[name] = parsed; }
+      else { state.workflows[name] = parsed; }
+      addFileToList(name, parsed);
+    });
+    consolidateSources(state, SQL_CONFIG);
+    updateAllUI();
+  });
+}
+
+function addFileToList(filename, parsed) {
+  const list   = document.getElementById('file-list');
+  const div    = document.createElement('div');
+  const safeId = btoa(filename).replace(/=/g,'').slice(0,10);
+  div.className = `file-item ${parsed.error ? 'error' : 'parsed'}`;
+  div.id        = `file-${safeId}`;
+  div.innerHTML = `
+    <div class="file-icon">${parsed.isMacro ? '⚗️' : '📋'}</div>
+    <div class="file-info">
+      <div class="file-name">${filename}</div>
+      <div class="file-meta">${parsed.error ? `⚠ ${parsed.error}` : `${parsed.isMacro ? 'Macro' : 'Workflow'} — parsed successfully`}</div>
+      ${!parsed.error ? `<div class="file-stats" style="margin-top:6px">
+        <span class="stat-chip highlight">📥 ${parsed.sources.length} sources</span>
+        <span class="stat-chip">🔗 ${parsed.joins.length} joins</span>
+        <span class="stat-chip">⚙️ ${parsed.formulas.length} formulas</span>
+        <span class="stat-chip">📊 ${parsed.aggregations.length} aggs</span>
+        ${parsed.macroRefs.length > 0 ? `<span class="stat-chip" style="color:#7C3AED">⚗️ ${parsed.macroRefs.length} macro refs</span>` : ''}
+      </div>` : ''}
+    </div>
+    <button class="btn btn-danger btn-sm btn-icon" onclick="removeFile('${filename}')" title="Remove">✕</button>`;
+  list.appendChild(div);
+}
+
+function removeFile(filename) {
+  delete state.workflows[filename]; delete state.macros[filename];
+  const el = document.getElementById(`file-${btoa(filename).replace(/=/g,'').slice(0,10)}`);
+  if (el) el.remove();
+  consolidateSources(state, SQL_CONFIG); updateAllUI();
+}
+
+// =============================================================
+// UI RENDERERS
+// =============================================================
+function updateAllUI() {
+  const allWf       = Object.values(state.workflows);
+  const wfCount     = Object.keys(state.workflows).length + Object.keys(state.macros).length;
+  const srcCount    = Object.keys(state.catalog.sources).length;
+  const qCount      = (state.catalog.quarantined || []).length;
+
+  document.getElementById('badge-files').textContent      = wfCount;
+  document.getElementById('badge-sources').textContent    = srcCount;
+  document.getElementById('badge-transforms').textContent = Object.keys(state.workflows).length;
+  document.getElementById('badge-metrics').textContent    = allWf.reduce((a, w) => a + w.aggregations.length, 0);
+  document.getElementById('stat-workflows').textContent   = wfCount;
+  document.getElementById('stat-sources').textContent     = srcCount;
+  document.getElementById('stat-joins').textContent       = allWf.reduce((a, w) => a + w.joins.length, 0);
+  document.getElementById('stat-formulas').textContent    = allWf.reduce((a, w) => a + w.formulas.length, 0);
+  document.getElementById('stat-aggs').textContent        = allWf.reduce((a, w) => a + w.aggregations.length, 0);
+  document.getElementById('stat-macros').textContent      = allWf.reduce((a, w) => a + w.macroRefs.length, 0);
+  document.getElementById('stat-conflicts').textContent   = state.catalog.conflicts.length;
+  document.getElementById('stat-merged').textContent      = Object.keys(state.catalog.mergedAliases || {}).length;
+  document.getElementById('stat-quarantined').textContent = qCount;
+
+  if (wfCount > 0) document.getElementById('upload-stats').style.display = 'block';
+
+  // Quarantine warning
+  const qWarn = document.getElementById('quarantine-warning');
+  if (qCount > 0) {
+    qWarn.style.display = 'block';
+    document.getElementById('quarantine-list').innerHTML = state.catalog.quarantined
+      .map(q => `<br>&nbsp;&nbsp;• <strong>${q.primaryTable}</strong> [${q.workflow}] — ${q.reason}`)
+      .join('');
+  } else { qWarn.style.display = 'none'; }
+
+  // Macro warning
+  const allMacroRefs  = new Set(allWf.flatMap(w => w.macroRefs.map(m => m.macroName)));
+  const loadedMacros  = new Set(Object.values(state.macros).map(m => m.name));
+  const missingMacros = [...allMacroRefs].filter(m => m && !loadedMacros.has(m));
+  const macroWarn     = document.getElementById('macro-warning');
+  macroWarn.style.display = missingMacros.length > 0 ? 'block' : 'none';
+  if (missingMacros.length > 0) document.getElementById('macro-missing-list').textContent = missingMacros.join(', ');
+
+  document.getElementById('conflict-warning').style.display = state.catalog.conflicts.length > 0 ? 'block' : 'none';
+  renderCatalog(); renderTransforms(); renderMetrics(); renderExport();
+}
+
+function renderCatalog() {
+  const container = document.getElementById('catalog-container');
+  const sources   = Object.values(state.catalog.sources);
+  if (sources.length === 0) {
+    container.innerHTML = '<div class="empty-state"><div class="icon">📂</div><p>Upload Alteryx files to populate the source catalog</p></div>';
+    return;
+  }
+  container.innerHTML = sources.map(src => {
+    const fields = Object.values(src.fields);
+    return `<div class="source-table">
+      <div class="source-table-header" onclick="toggleAccordion('src-body-${src.key}', this)">
+        <span class="toggle-icon">▶</span>
+        <span class="source-table-name">${src.key}</span>
+        <div style="display:flex;gap:6px;align-items:center">
+          ${src.fieldConflicts.length > 0 ? `<span class="conflict-badge">⚠ ${src.fieldConflicts.length} conflicts</span>` : ''}
+          ${src.mergedFrom.length > 0 ? `<span class="stat-chip" style="color:#7C3AED;border-color:#DDD6FE;background:#F5F3FF">🔀 ${src.mergedFrom.length} merged</span>` : ''}
+          <span class="stat-chip">${fields.length} fields</span>
+          <span class="stat-chip">${src.workflows.length} workflow${src.workflows.length > 1 ? 's' : ''}</span>
+        </div>
+      </div>
+      <div class="source-table-body" id="src-body-${src.key}">
+        <div class="workflow-tags" style="margin-bottom:12px">
+          ${src.workflows.map(w => `<span class="workflow-tag">${w}</span>`).join('')}
+          ${src.mergedFrom.map(a => `<span class="macro-tag">🔀 merged: ${a.toLowerCase()}</span>`).join('')}
+        </div>
+        <div class="section-label">Fields (${fields.length})</div>
+        <div class="field-list">${fields.map(f => `
+          <div class="field-row">
+            <span class="field-name">${f.name}</span>
+            <span class="field-type">${f.platformType}</span>
+            <span class="field-source">${f.workflows.join(', ')}</span>
+            ${f.conflict ? '<span class="conflict-badge">⚠ type conflict</span>' : ''}
+          </div>`).join('')}</div>
+        ${src.queries.length > 0 ? `<div style="margin-top:12px"><div class="section-label">Source Query</div>
+          <div class="sql-preview" style="max-height:150px">${escapeHtml(src.queries[0].includes('|||') ? src.queries[0].split('|||').slice(1).join('|||').trim() : src.queries[0])}</div></div>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderTransforms() {
+  const container = document.getElementById('transforms-container');
+  const workflows  = Object.values(state.workflows);
+  if (workflows.length === 0) {
+    container.innerHTML = '<div class="empty-state"><div class="icon">⚙️</div><p>Upload Alteryx files to populate transformation map</p></div>';
+    return;
+  }
+  container.innerHTML = workflows.map(wf => {
+    const quarantinedSrcs = (state.catalog.quarantined || []).filter(q => q.workflow === wf.name);
+    const bodyId = `tf-body-${btoa(wf.name).slice(0,8)}`;
+    return `<div class="transform-card">
+      <div class="transform-header" onclick="toggleAccordion('${bodyId}', this)">
+        <span class="toggle-icon">▶</span>
+        <span style="font-size:14px;font-weight:600;color:var(--color-primary, #333);flex:1">${wf.name}</span>
+        <div style="display:flex;gap:6px">
+          <span class="stat-chip">🔗 ${wf.joins.length} joins</span>
+          <span class="stat-chip">⚙️ ${wf.formulas.length} formulas</span>
+          <span class="stat-chip">🔽 ${wf.filters.length} filters</span>
+          ${wf.macroRefs.length > 0 ? `<span class="stat-chip" style="color:#7C3AED">⚗️ ${wf.macroRefs.length} macros</span>` : ''}
+          ${quarantinedSrcs.length > 0 ? `<span class="stat-chip" style="color:#92400E;background:#FFFBEB;border-color:#FCD34D">⚠ ${quarantinedSrcs.length} quarantined</span>` : ''}
+        </div>
+      </div>
+      <div class="transform-body" id="${bodyId}">
+        ${quarantinedSrcs.length > 0 ? `<div class="quarantine-alert" style="margin-bottom:12px">⚠ Quarantined: ${quarantinedSrcs.map(q => `<span class="quarantine-tag">${q.primaryTable}</span>`).join(' ')}</div>` : ''}
+        ${wf.sources.length > 0 ? `<div class="section-label">Sources</div><div class="join-list">${wf.sources.map(s => {
+          const cls = classifySource(s);
+          return `<div class="join-row"><span style="font-family:monospace;color:${cls.type==='quarantine'?'#D97706':'#36A594'};font-weight:600">${s.primaryTable}</span><span style="color:#6B7280;margin-left:8px;font-size:11px">${s.fields.length} fields${cls.type==='quarantine' ? ' — ⚠ quarantined':''}</span></div>`;
+        }).join('')}</div>` : ''}
+        ${wf.joins.length > 0 ? `<div class="section-label">Joins</div><div class="join-list">${wf.joins.slice(0,10).map(j => `<div class="join-row"><div class="join-keys"><span>${j.leftKeys.join(', ')||'?'}</span><span class="join-arrow">⟷</span><span>${j.rightKeys.join(', ')||'?'}</span></div></div>`).join('')}${wf.joins.length > 10 ? `<div style="font-size:11px;color:#9CA3AF;padding:4px 8px">... and ${wf.joins.length-10} more</div>`:''}</div>` : ''}
+        ${wf.formulas.length > 0 ? `<div class="section-label">Calculated Fields</div><div class="formula-list">${wf.formulas.slice(0,25).map(f => `<div class="formula-row"><span class="formula-field">${f.field}</span><span class="formula-expr">${escapeHtml(f.expression)}</span></div>`).join('')}${wf.formulas.length > 25 ? `<div style="font-size:11px;color:#9CA3AF;padding:4px 8px">... and ${wf.formulas.length-25} more</div>`:''}</div>` : ''}
+        ${wf.filters.length > 0 ? `<div class="section-label">Filters</div><div class="join-list">${wf.filters.map(f => `<div class="join-row" style="font-family:monospace;font-size:11px">${escapeHtml(f.expression)}</div>`).join('')}</div>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderMetrics() {
+  const container = document.getElementById('metrics-container');
+  const workflows  = Object.values(state.workflows).filter(w => w.aggregations.length > 0);
+  if (workflows.length === 0) {
+    container.innerHTML = '<div class="empty-state"><div class="icon">📊</div><p>No aggregation tools found in uploaded workflows</p></div>';
+    return;
+  }
+  container.innerHTML = workflows.flatMap(wf => wf.aggregations.map((agg, idx) => {
+    const bodyId = `agg-body-${btoa(wf.name).slice(0,8)}-${idx}`;
+    return `<div class="transform-card">
+      <div class="transform-header" onclick="toggleAccordion('${bodyId}', this)">
+        <span class="toggle-icon">▶</span>
+        <span style="font-size:14px;font-weight:600;flex:1">${wf.name} — Aggregation ${idx+1}</span>
+        <div style="display:flex;gap:6px"><span class="stat-chip">📐 ${agg.groupBy.length} dimensions</span><span class="stat-chip">📊 ${agg.metrics.length} metrics</span>${SQL_CONFIG.metricViews ? `<span class="stat-chip" style="color:#7C3AED;border-color:#DDD6FE;background:#F5F3FF">🧭 metric view</span>` : ''}</div>
+      </div>
+      <div class="transform-body" id="${bodyId}">
+        ${agg.groupBy.length > 0 ? `<div class="section-label">Group By</div><div class="join-list">${agg.groupBy.map(g => `<div class="join-row"><span style="font-family:monospace">${g}</span></div>`).join('')}</div>` : ''}
+        ${agg.metrics.length > 0 ? `<div class="section-label">Metrics</div><div class="formula-list">${agg.metrics.map(m => `<div class="formula-row"><span class="formula-field">${m.rename||m.field}</span><span style="font-family:monospace;width:120px;flex-shrink:0">${mapAggFunction(m.action, SQL_CONFIG)}()</span><span style="color:#6B7280;font-size:11px">${m.field}</span><span style="color:#9CA3AF;font-size:10px;margin-left:auto">→ ${getAggResultType(m.action, SQL_CONFIG)}</span>${SQL_CONFIG.metricViews && findRatioFormula(wf, m.field) ? `<span class="stat-chip" style="margin-left:8px;color:#7C3AED;border-color:#DDD6FE;background:#F5F3FF" title="Written as a ratio of sums in the metric view">÷ ratio KPI</span>` : ''}</div>`).join('')}</div>` : ''}
+      </div>
+    </div>`;
+  })).join('');
+}
+
+function renderExport() {
+  const sources   = Object.values(state.catalog.sources);
+  const workflows = Object.values(state.workflows);
+  if (sources.length === 0 && workflows.length === 0) {
+    document.getElementById('export-empty').style.display   = 'block';
+    document.getElementById('export-content').style.display = 'none';
+    return;
+  }
+  document.getElementById('export-empty').style.display   = 'none';
+  document.getElementById('export-content').style.display = 'block';
+
+  const qNote = document.getElementById('export-quarantine-note');
+  const q     = state.catalog.quarantined || [];
+  if (q.length > 0) {
+    qNote.style.display = 'block';
+    qNote.innerHTML     = `⚠️ <strong>${q.length} source(s) quarantined</strong> — excluded from all Bronze DDL. Manual mapping required: ${q.map(qr => `<span class="quarantine-tag">${qr.primaryTable}</span>`).join(' ')}`;
+  } else { qNote.style.display = 'none'; }
+
+  document.getElementById('export-bronze-files').innerHTML =
+    sources.map(s => `<div class="export-file">📄 <span>${s.tableId}.sql</span> — ${Object.keys(s.fields).length} fields, ${s.workflows.length} workflow${s.workflows.length>1?'s':''}</div>`).join('');
+  document.getElementById('export-silver-files').innerHTML =
+    workflows.map(w => `<div class="export-file">📄 <span>${sanitizeId(w.name)}_silver.sql</span></div>`).join('');
+  const aggWfs = workflows.filter(w => w.aggregations.length > 0);
+  document.getElementById('export-gold-files').innerHTML = aggWfs.length > 0
+    ? aggWfs.map(w => `<div class="export-file">📄 <span>${sanitizeId(w.name)}_gold.sql</span></div>`).join('')
+    : '<div style="font-size:12px;color:#9CA3AF">No aggregations found in workflows</div>';
+
+  const mvCard = document.getElementById('export-card-metricviews');
+  const mvBtn  = document.getElementById('preview-btn-metricviews');
+  if (mvCard) mvCard.style.display = SQL_CONFIG.metricViews ? '' : 'none';
+  if (mvBtn)  mvBtn.style.display  = SQL_CONFIG.metricViews ? '' : 'none';
+  if (SQL_CONFIG.metricViews) {
+    document.getElementById('export-metricview-files').innerHTML = aggWfs.length > 0
+      ? aggWfs.flatMap(w => consolidateGoldAggregations(w).map(g => `<div class="export-file">🧭 <span>${metricViewName(g.goldName)}</span></div>`)).join('')
+      : '<div style="font-size:12px;color:#9CA3AF">No aggregations found in workflows</div>';
+  }
+}
+
+// =============================================================
+// EXPORT / DOWNLOAD
+// =============================================================
+function generateLayer(layer, cfg) {
+  if (layer === 'bronze')      return generateBronzeSQL(state, cfg, SQL_CONFIG);
+  if (layer === 'silver')      return generateSilverSQL(state, cfg, SQL_CONFIG);
+  if (layer === 'metricviews') return generateMetricViewSQL(state, cfg, SQL_CONFIG);
+  return generateGoldSQL(state, cfg, SQL_CONFIG);
+}
+
+function previewLayer(layer) {
+  const box = document.getElementById('sql-preview-box');
+  try {
+    const cfg = getConfig();
+    if (Object.keys(state.workflows).length === 0) { box.textContent = 'No workflows loaded.'; return; }
+    const sql = generateLayer(layer, cfg);
+    box.textContent = (sql && sql.trim()) ? sql : '-- Generator returned empty output.';
+  } catch(e) {
+    box.textContent = 'ERROR: ' + e.message + '\n\n' + e.stack;
+  }
+}
+
+function downloadLayer(layer) {
+  const cfg = getConfig();
+  const sql = generateLayer(layer, cfg);
+  downloadFile(sql, `${cfg.clientName || 'client'}_${layer}.sql`);
+}
+
+async function downloadAllZip() {
+  if (typeof JSZip === 'undefined') { downloadLayer('bronze'); downloadLayer('silver'); downloadLayer('gold'); return; }
+  const cfg = getConfig();
+  const zip = new JSZip();
+  const folder = zip.folder(`${cfg.clientName || 'client'}_medallion`);
+  folder.folder('Bronze').file(`${cfg.clientName}_bronze.sql`, generateBronzeSQL(state, cfg, SQL_CONFIG));
+  folder.folder('Silver').file(`${cfg.clientName}_silver.sql`, generateSilverSQL(state, cfg, SQL_CONFIG));
+  folder.folder('Gold').file(`${cfg.clientName}_gold.sql`,   generateGoldSQL(state, cfg, SQL_CONFIG));
+  if (SQL_CONFIG.metricViews) folder.folder('MetricViews').file(`${cfg.clientName}_metric_views.sql`, generateMetricViewSQL(state, cfg, SQL_CONFIG));
+  folder.file('session.json', JSON.stringify({ workflows: state.workflows, macros: state.macros, catalog: state.catalog, config: cfg }, null, 2));
+  const blob = await zip.generateAsync({ type: 'blob' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${cfg.clientName}_medallion_${new Date().toISOString().split('T')[0]}.zip`;
+  a.click();
+}
+
+function copyAllSQL() {
+  const cfg = getConfig();
+  navigator.clipboard.writeText([
+    generateBronzeSQL(state, cfg, SQL_CONFIG),
+    generateSilverSQL(state, cfg, SQL_CONFIG),
+    generateGoldSQL(state, cfg, SQL_CONFIG),
+    ...(SQL_CONFIG.metricViews ? [generateMetricViewSQL(state, cfg, SQL_CONFIG)] : [])
+  ].join('\n\n')).then(() => alert('All SQL copied to clipboard!'));
+}
+
+function downloadFile(content, filename) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([content], { type: 'text/sql' }));
+  a.download = filename; a.click();
+}
+
+// =============================================================
+// SESSION SAVE / LOAD
+// =============================================================
+function saveSession() {
+  downloadFile(
+    JSON.stringify({ version: '1.0', platform: PLATFORM, savedAt: new Date().toISOString(), config: getConfig(), workflows: state.workflows, macros: state.macros }, null, 2),
+    `alteryx_${PLATFORM}_session_${new Date().toISOString().split('T')[0]}.json`
+  );
+}
+
+function loadSessionFile() { document.getElementById('session-file-input').click(); }
+
+function loadSessionFromFile(event) {
+  const file = event.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const data = JSON.parse(e.target.result);
+      if (data.config) {
+        document.getElementById('cfg-client').value = data.config.clientName || '';
+        document.getElementById('cfg-source').value = data.config.source     || 'SAP';
+        document.getElementById('cfg-bronze').value = data.config.bronze     || 'bronze';
+        document.getElementById('cfg-silver').value = data.config.silver     || 'silver';
+        document.getElementById('cfg-gold').value   = data.config.gold       || 'gold';
+        const nsFld = document.getElementById('cfg-namespace') || document.getElementById('cfg-database') || document.getElementById('cfg-catalog');
+        if (nsFld) nsFld.value = data.config[SQL_CONFIG.namespaceConfigKey] || '';
+      }
+      if (data.workflows) Object.assign(state.workflows, data.workflows);
+      if (data.macros)    Object.assign(state.macros,    data.macros);
+      Object.entries({ ...data.workflows, ...data.macros }).forEach(([fname, parsed]) => addFileToList(fname, parsed));
+      consolidateSources(state, SQL_CONFIG); updateAllUI();
+      alert(`Session loaded: ${Object.keys(data.workflows||{}).length} workflows`);
+    } catch (err) { alert('Error loading session: ' + err.message); }
+  };
+  reader.readAsText(file); event.target.value = '';
+}
+
+function clearSession() {
+  if (!confirm('Clear all loaded files and reset the session?')) return;
+  state.workflows = {}; state.macros = {};
+  state.catalog   = { sources: {}, conflicts: [], mergedAliases: {}, quarantined: [] };
+  document.getElementById('file-list').innerHTML = '';
+  document.getElementById('upload-stats').style.display = 'none';
+  updateAllUI();
+}
+
+// =============================================================
+// UI HELPERS
+// =============================================================
+function showTab(tabName) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.getElementById(`tab-${tabName}`).classList.add('active');
+  document.getElementById(`panel-${tabName}`).classList.add('active');
+}
+
+function toggleAccordion(bodyId, headerEl) {
+  const body = document.getElementById(bodyId);
+  const icon = headerEl.querySelector('.toggle-icon');
+  if (!body) return;
+  const isOpen = body.classList.contains('open');
+  body.classList.toggle('open', !isOpen);
+  if (icon) icon.classList.toggle('open', !isOpen);
+}
+
+function expandAll(type) {
+  document.querySelectorAll(`.${type === 'source' ? 'source-table-body' : 'transform-body'}`).forEach(el => {
+    el.classList.add('open');
+    const icon = el.previousElementSibling?.querySelector('.toggle-icon');
+    if (icon) icon.classList.add('open');
+  });
+}
+
+function collapseAll(type) {
+  document.querySelectorAll(`.${type === 'source' ? 'source-table-body' : 'transform-body'}`).forEach(el => {
+    el.classList.remove('open');
+    const icon = el.previousElementSibling?.querySelector('.toggle-icon');
+    if (icon) icon.classList.remove('open');
+  });
+}
+
+function escapeHtml(str) {
+  if (!str) return '';
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// Drag and drop
+document.addEventListener('DOMContentLoaded', () => {
+  const dropZone = document.getElementById('drop-zone');
+  if (!dropZone) return;
+  dropZone.addEventListener('dragover',  e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault(); dropZone.classList.remove('drag-over');
+    const files = Array.from(e.dataTransfer.files).filter(f => /\.(yxmd|yxmc|yxwz)$/i.test(f.name));
+    if (files.length > 0) processFiles(files);
+    else alert('Please drop .yxmd, .yxmc, or .yxwz files');
+  });
+});
+
+// PHASE 2 EXTENSION POINT: "Review with AI" button and Anthropic API key field injected here
+
+</script>
+
+<footer class="site-footer">
+  <div class="footer-left">
+    <span>Built by <strong>Resultant</strong></span>
+    <span class="footer-divider">|</span>
+    <span>Snowflake Select Partner</span>
+    <span class="footer-divider">|</span>
+    <a href="https://resultant.com" target="_blank">resultant.com</a>
+    <span class="footer-divider">|</span>
+    <span style="font-weight:500;">bvinson&#64;resultant&#46;com</span>
+  </div>
+  <div class="footer-right">&copy; 2025 Resultant. All rights reserved. This tool is proprietary and confidential. Use is permitted solely by parties expressly authorized in writing by Resultant.</div>
+</footer>
+</body>
+</html>

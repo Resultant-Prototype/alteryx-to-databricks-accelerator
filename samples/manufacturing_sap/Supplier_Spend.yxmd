@@ -1,0 +1,195 @@
+<?xml version="1.0"?>
+<AlteryxDocument yxmdVer="2024.1">
+  <Nodes>
+    <Node ToolID="1">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.DbFileInput.DbFileInput">
+        <Position x="54" y="54" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <Passwords />
+          <File OutputFileName="" FileFormat="23">odbc:DSN=SAP_Replica|||SELECT EBELN, BSART, LIFNR, BEDAT, EKORG FROM sap.EKKO</File>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText>sap.EKKO</DefaultAnnotationText>
+        </Annotation>
+        <MetaInfo connection="Output">
+          <RecordInfo>
+            <Field name="EBELN" size="255" type="V_WString" />
+            <Field name="BSART" size="255" type="V_WString" />
+            <Field name="LIFNR" size="255" type="V_WString" />
+            <Field name="BEDAT" size="10" type="Date" />
+            <Field name="EKORG" size="255" type="V_WString" />
+          </RecordInfo>
+        </MetaInfo>
+      </Properties>
+    </Node>
+    <Node ToolID="2">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.DbFileInput.DbFileInput">
+        <Position x="54" y="162" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <Passwords />
+          <File OutputFileName="" FileFormat="23">odbc:DSN=SAP_Replica|||SELECT EBELN, EBELP, MATNR, MATKL, WERKS, MENGE, NETWR FROM sap.EKPO</File>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText>sap.EKPO</DefaultAnnotationText>
+        </Annotation>
+        <MetaInfo connection="Output">
+          <RecordInfo>
+            <Field name="EBELN" size="255" type="V_WString" />
+            <Field name="EBELP" size="255" type="V_WString" />
+            <Field name="MATNR" size="255" type="V_WString" />
+            <Field name="MATKL" size="255" type="V_WString" />
+            <Field name="WERKS" size="255" type="V_WString" />
+            <Field name="MENGE" size="8" type="Double" />
+            <Field name="NETWR" size="8" type="Double" />
+          </RecordInfo>
+        </MetaInfo>
+      </Properties>
+    </Node>
+    <Node ToolID="3">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.DbFileInput.DbFileInput">
+        <Position x="54" y="270" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <Passwords />
+          <File OutputFileName="" FileFormat="23">odbc:DSN=SAP_Replica|||SELECT LIFNR, NAME1, LAND1 FROM sap.LFA1</File>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText>sap.LFA1</DefaultAnnotationText>
+        </Annotation>
+        <MetaInfo connection="Output">
+          <RecordInfo>
+            <Field name="LIFNR" size="255" type="V_WString" />
+            <Field name="NAME1" size="255" type="V_WString" />
+            <Field name="LAND1" size="255" type="V_WString" />
+          </RecordInfo>
+        </MetaInfo>
+      </Properties>
+    </Node>
+    <Node ToolID="4">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.Join.Join">
+        <Position x="198" y="102" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <JoinInfo connection="Left"><Field field="EBELN" /></JoinInfo>
+          <JoinInfo connection="Right"><Field field="EBELN" /></JoinInfo>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText>Join on EBELN</DefaultAnnotationText>
+        </Annotation>
+      </Properties>
+    </Node>
+    <Node ToolID="5">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.Join.Join">
+        <Position x="318" y="162" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <JoinInfo connection="Left"><Field field="LIFNR" /></JoinInfo>
+          <JoinInfo connection="Right"><Field field="LIFNR" /></JoinInfo>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText>Join on LIFNR</DefaultAnnotationText>
+        </Annotation>
+      </Properties>
+    </Node>
+    <Node ToolID="6">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.Formula.Formula">
+        <Position x="438" y="162" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <FormulaFields>
+            <FormulaField field="unit_price" type="Double" size="8" expression="[NETWR] / [MENGE]" />
+          </FormulaFields>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText>unit_price</DefaultAnnotationText>
+        </Annotation>
+      </Properties>
+    </Node>
+    <Node ToolID="7">
+      <GuiSettings Plugin="AlteryxSpatialPluginsGui.Summarize.Summarize">
+        <Position x="558" y="162" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <SummarizeFields>
+            <SummarizeField field="NAME1" action="GroupBy" rename="NAME1" />
+            <SummarizeField field="MATKL" action="GroupBy" rename="MATKL" />
+            <SummarizeField field="WERKS" action="GroupBy" rename="WERKS" />
+            <SummarizeField field="NETWR" action="Sum" rename="supplier_spend" />
+            <SummarizeField field="EBELN" action="CountDistinct" rename="purchase_orders" />
+            <SummarizeField field="unit_price" action="Avg" rename="unit_price" />
+          </SummarizeFields>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText></DefaultAnnotationText>
+        </Annotation>
+      </Properties>
+    </Node>
+    <Node ToolID="8">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.DbFileOutput.DbFileOutput">
+        <Position x="678" y="162" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <File FileFormat="23">odbc:DSN=ReportingSQL|||dbo.rpt_supplier_spend</File>
+          <Disable>False</Disable>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText>dbo.rpt_supplier_spend</DefaultAnnotationText>
+        </Annotation>
+      </Properties>
+    </Node>
+  </Nodes>
+  <Connections>
+    <Connection>
+      <Origin ToolID="1" Connection="Output" />
+      <Destination ToolID="4" Connection="Left" />
+    </Connection>
+    <Connection>
+      <Origin ToolID="2" Connection="Output" />
+      <Destination ToolID="4" Connection="Right" />
+    </Connection>
+    <Connection>
+      <Origin ToolID="4" Connection="Join" />
+      <Destination ToolID="5" Connection="Input" />
+    </Connection>
+    <Connection>
+      <Origin ToolID="3" Connection="Output" />
+      <Destination ToolID="5" Connection="Right" />
+    </Connection>
+    <Connection>
+      <Origin ToolID="5" Connection="Join" />
+      <Destination ToolID="6" Connection="Input" />
+    </Connection>
+    <Connection>
+      <Origin ToolID="6" Connection="Output" />
+      <Destination ToolID="7" Connection="Input" />
+    </Connection>
+    <Connection>
+      <Origin ToolID="7" Connection="Output" />
+      <Destination ToolID="8" Connection="Input" />
+    </Connection>
+  </Connections>
+  <Properties>
+    <MetaInfo>
+      <Name />
+      <Description>Purchase order spend and average unit price by supplier, material group, and plant.</Description>
+    </MetaInfo>
+  </Properties>
+</AlteryxDocument>

@@ -1,0 +1,1195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Alteryx → Data Platform Mapper | Resultant</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  /* ============================================================
+     RESULTANT BRAND PALETTE
+     Dark Blue:   #004987  — headers, nav, primary buttons
+     Medium Blue: #0074C8  — hover states, secondary buttons, links
+     Teal:        #36A594  — success / positive accent (use sparingly)
+     Dark Gray:   #333333  — body text
+     Mid Gray:    #6B7280  — muted text
+     Light Gray:  #F3F4F6  — page background
+     Border Gray: #D1D5DB  — card borders
+     White:       #FFFFFF
+     ============================================================ */
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', Inter, system-ui, sans-serif; background: #F3F4F6; color: #333333; min-height: 100vh; }
+
+  /* ---- Header ---- */
+  .header { background: #004987; border-bottom: 3px solid #0074C8; padding: 12px 24px; display: flex; align-items: center; gap: 20px; }
+  .logo-wrap { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+  .logo-img { height: 36px; width: auto; }
+  .logo-divider { width: 1px; height: 28px; background: rgba(255,255,255,0.3); }
+  .logo-text { font-size: 15px; font-weight: 600; color: #FFFFFF; white-space: nowrap; letter-spacing: 0.01em; }
+  .logo-text span { color: rgba(255,255,255,0.65); font-weight: 400; }
+  .config-row { display: flex; gap: 10px; flex: 1; flex-wrap: wrap; align-items: center; }
+  .config-row input { background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.25); color: #FFFFFF; padding: 6px 10px; border-radius: 5px; font-size: 12px; width: 150px; font-family: inherit; }
+  .config-row input::placeholder { color: rgba(255,255,255,0.5); }
+  .config-row input:focus { outline: none; border-color: rgba(255,255,255,0.6); background: rgba(255,255,255,0.18); }
+  .config-row label { font-size: 11px; color: rgba(255,255,255,0.7); margin-right: 2px; }
+  .header-actions { display: flex; gap: 8px; margin-left: auto; flex-shrink: 0; }
+
+  /* ---- Tabs ---- */
+  .tabs { background: #FFFFFF; border-bottom: 1px solid #D1D5DB; display: flex; padding: 0 24px; overflow-x: auto; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+  .tab { padding: 13px 20px; font-size: 13px; cursor: pointer; border-bottom: 3px solid transparent; color: #6B7280; white-space: nowrap; transition: all 0.2s; display: flex; align-items: center; gap: 6px; font-family: inherit; }
+  .tab:hover { color: #004987; }
+  .tab.active { color: #004987; border-bottom-color: #004987; font-weight: 600; }
+  .tab .badge { background: #E5E7EB; color: #6B7280; font-size: 10px; padding: 2px 7px; border-radius: 10px; font-weight: 600; }
+  .tab.active .badge { background: #DBEAFE; color: #0074C8; }
+
+  /* ---- Main content ---- */
+  .content { padding: 24px; max-width: 1600px; margin: 0 auto; }
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  /* ---- Upload zone ---- */
+  .drop-zone { border: 2px dashed #D1D5DB; border-radius: 10px; padding: 48px; text-align: center; transition: all 0.2s; cursor: pointer; background: #FFFFFF; }
+  .drop-zone:hover, .drop-zone.drag-over { border-color: #0074C8; background: #EFF6FF; }
+  .drop-zone .icon { font-size: 48px; margin-bottom: 16px; }
+  .drop-zone h3 { font-size: 18px; color: #004987; margin-bottom: 8px; font-weight: 600; }
+  .drop-zone p { color: #6B7280; font-size: 13px; }
+  .drop-zone .file-types { display: flex; gap: 8px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
+  .file-type-tag { background: #F3F4F6; border: 1px solid #D1D5DB; color: #333333; padding: 4px 12px; border-radius: 20px; font-size: 11px; font-family: 'Courier New', monospace; }
+
+  /* ---- File list ---- */
+  .file-list { margin-top: 20px; display: flex; flex-direction: column; gap: 8px; }
+  .file-item { background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 8px; padding: 12px 16px; display: flex; align-items: center; gap: 12px; }
+  .file-item.parsed { border-left: 3px solid #36A594; }
+  .file-item.error { border-left: 3px solid #DC2626; }
+  .file-item .file-icon { font-size: 20px; }
+  .file-item .file-info { flex: 1; }
+  .file-item .file-name { font-size: 13px; font-weight: 600; color: #333333; }
+  .file-item .file-meta { font-size: 11px; color: #6B7280; margin-top: 2px; }
+  .file-item .file-stats { display: flex; gap: 8px; flex-wrap: wrap; }
+  .stat-chip { background: #F3F4F6; border: 1px solid #D1D5DB; padding: 2px 8px; border-radius: 12px; font-size: 10px; color: #6B7280; font-weight: 500; }
+  .stat-chip.highlight { border-color: #BFDBFE; color: #0074C8; background: #EFF6FF; }
+
+  /* ---- Stats grid ---- */
+  .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 24px; }
+  .stat-card { background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 10px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+  .stat-card .value { font-size: 28px; font-weight: 700; color: #004987; }
+  .stat-card .label { font-size: 12px; color: #6B7280; margin-top: 4px; }
+  .stat-card.bronze .value { color: #B45309; }
+  .stat-card.silver .value { color: #6B7280; }
+  .stat-card.gold .value { color: #B45309; }
+  .stat-card.macro .value { color: #7C3AED; }
+  .stat-card.conflict .value { color: #DC2626; }
+
+  /* ---- Source catalog ---- */
+  .source-table { background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 10px; margin-bottom: 12px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
+  .source-table-header { padding: 14px 16px; display: flex; align-items: center; gap: 12px; cursor: pointer; transition: background 0.15s; }
+  .source-table-header:hover { background: #F9FAFB; }
+  .source-table-name { font-size: 14px; font-weight: 600; color: #004987; font-family: 'Courier New', monospace; flex: 1; }
+  .source-table-body { border-top: 1px solid #E5E7EB; padding: 16px; display: none; background: #FAFAFA; }
+  .source-table-body.open { display: block; }
+  .field-list { display: flex; flex-direction: column; gap: 4px; }
+  .field-row { display: flex; align-items: center; gap: 10px; padding: 5px 8px; border-radius: 6px; font-size: 12px; }
+  .field-row:nth-child(even) { background: #F3F4F6; }
+  .field-name { font-family: 'Courier New', monospace; color: #004987; width: 200px; flex-shrink: 0; }
+  .field-type { color: #36A594; width: 150px; flex-shrink: 0; font-family: 'Courier New', monospace; font-size: 11px; font-weight: 600; }
+  .field-source { color: #6B7280; font-size: 11px; flex: 1; }
+  .conflict-badge { background: #FEE2E2; color: #DC2626; padding: 1px 6px; border-radius: 4px; font-size: 10px; margin-left: 4px; font-weight: 600; border: 1px solid #FECACA; }
+  .workflow-tags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px; }
+  .workflow-tag { background: #EFF6FF; border: 1px solid #BFDBFE; color: #0074C8; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 500; }
+  .macro-tag { background: #F5F3FF; border: 1px solid #DDD6FE; color: #7C3AED; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 500; }
+
+  /* ---- Transformation map ---- */
+  .transform-card { background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 10px; margin-bottom: 12px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
+  .transform-header { padding: 14px 16px; display: flex; align-items: center; gap: 12px; cursor: pointer; }
+  .transform-header:hover { background: #F9FAFB; }
+  .transform-body { border-top: 1px solid #E5E7EB; padding: 16px; display: none; background: #FAFAFA; }
+  .transform-body.open { display: block; }
+  .join-list, .formula-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+  .join-row { background: #F3F4F6; border: 1px solid #E5E7EB; border-radius: 6px; padding: 10px 12px; font-size: 12px; }
+  .join-keys { display: flex; align-items: center; gap: 8px; font-family: 'Courier New', monospace; }
+  .join-arrow { color: #0074C8; font-weight: 700; }
+  .formula-row { background: #F3F4F6; border: 1px solid #E5E7EB; border-radius: 6px; padding: 8px 12px; font-size: 12px; display: flex; gap: 12px; }
+  .formula-field { font-family: 'Courier New', monospace; color: #36A594; width: 180px; flex-shrink: 0; font-weight: 600; }
+  .formula-expr { font-family: 'Courier New', monospace; color: #333333; flex: 1; word-break: break-all; }
+  .section-label { font-size: 11px; font-weight: 700; color: #6B7280; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px; }
+
+  /* ---- SQL Preview ---- */
+  .sql-preview { background: #1E293B; border: 1px solid #334155; border-radius: 8px; padding: 16px; font-family: 'Courier New', monospace; font-size: 12px; color: #E2E8F0; overflow-x: auto; white-space: pre; line-height: 1.6; max-height: 400px; overflow-y: auto; }
+  .sql-keyword { color: #F472B6; }
+  .sql-string { color: #86EFAC; }
+  .sql-comment { color: #94A3B8; }
+
+  /* ---- Buttons ---- */
+  .btn { padding: 8px 16px; border-radius: 6px; font-size: 13px; cursor: pointer; border: none; font-weight: 600; transition: all 0.15s; display: inline-flex; align-items: center; gap: 6px; font-family: inherit; }
+  .btn-primary { background: #004987; color: #FFFFFF; }
+  .btn-primary:hover { background: #003a6b; }
+  .btn-secondary { background: #F3F4F6; color: #333333; border: 1px solid #D1D5DB; }
+  .btn-secondary:hover { background: #E5E7EB; }
+  .btn-success { background: #36A594; color: #FFFFFF; }
+  .btn-success:hover { background: #2d8a7b; }
+  .btn-warning { background: #B45309; color: #FFFFFF; }
+  .btn-warning:hover { background: #92400e; }
+  .btn-danger { background: #DC2626; color: #FFFFFF; }
+  .btn-danger:hover { background: #B91C1C; }
+  .btn-ghost { background: rgba(255,255,255,0.12); color: #FFFFFF; border: 1px solid rgba(255,255,255,0.25); }
+  .btn-ghost:hover { background: rgba(255,255,255,0.22); }
+  .btn-sm { padding: 5px 10px; font-size: 11px; }
+  .btn-icon { padding: 6px 8px; }
+
+  /* ---- Alert banners ---- */
+  .conflict-alert { background: #FEF2F2; border: 1px solid #FECACA; border-left: 4px solid #DC2626; border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; font-size: 12px; color: #991B1B; }
+  .macro-alert { background: #F5F3FF; border: 1px solid #DDD6FE; border-left: 4px solid #7C3AED; border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; font-size: 12px; color: #5B21B6; }
+  .info-alert { background: #EFF6FF; border: 1px solid #BFDBFE; border-left: 4px solid #0074C8; border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; font-size: 12px; color: #1E40AF; }
+
+  /* ---- Export panel ---- */
+  .export-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-bottom: 24px; }
+  .export-card { background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 10px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+  .export-card h3 { font-size: 15px; font-weight: 700; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+  .export-card p { font-size: 12px; color: #6B7280; margin-bottom: 16px; line-height: 1.5; }
+  .export-files { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
+  .export-file { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #6B7280; padding: 6px 8px; background: #F3F4F6; border-radius: 4px; border: 1px solid #E5E7EB; }
+  .export-file span { font-family: 'Courier New', monospace; color: #0074C8; font-weight: 600; }
+
+  /* ---- Section headers ---- */
+  .section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .section-title { font-size: 16px; font-weight: 700; color: #004987; display: flex; align-items: center; gap: 8px; }
+  .section-actions { display: flex; gap: 8px; }
+
+  /* ---- Empty state ---- */
+  .empty-state { text-align: center; padding: 48px; color: #9CA3AF; }
+  .empty-state .icon { font-size: 40px; margin-bottom: 12px; }
+  .empty-state p { font-size: 14px; }
+
+  /* ---- Accordion toggle ---- */
+  .toggle-icon { font-size: 12px; color: #9CA3AF; transition: transform 0.2s; }
+  .toggle-icon.open { transform: rotate(90deg); }
+
+  /* ---- Progress ---- */
+  .progress-bar { height: 3px; background: #E5E7EB; border-radius: 2px; overflow: hidden; margin-top: 8px; }
+  .progress-fill { height: 100%; background: linear-gradient(90deg, #004987, #0074C8); border-radius: 2px; transition: width 0.3s; }
+
+  /* ---- Tooltip ---- */
+  .tooltip { position: relative; }
+  .tooltip:hover::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%); background: #1F2937; color: #F9FAFB; padding: 4px 8px; border-radius: 4px; font-size: 11px; white-space: nowrap; z-index: 10; }
+
+  /* ---- Scrollbar ---- */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: #F3F4F6; }
+  ::-webkit-scrollbar-thumb { background: #D1D5DB; border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: #9CA3AF; }
+  scrollbar-width: thin;
+  scrollbar-color: #D1D5DB #F3F4F6;
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div class="logo-wrap">
+    <img class="logo-img" src="data:image/png;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/4gHYSUNDX1BST0ZJTEUAAQEAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADb/2wBDAAUDBAQEAwUEBAQFBQUGBwwIBwcHBw8LCwkMEQ8SEhEPERETFhwXExQaFRERGCEYGh0dHx8fExciJCIeJBweHx7/2wBDAQUFBQcGBw4ICA4eFBEUHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh7/wAARCAFOAPoDASIAAhEBAxEB/8QAHQABAAIDAQEBAQAAAAAAAAAAAAgJBQYHBAMCAf/EAEsQAAEDAwIEBAIGBwUECAcAAAEAAgMEBQYHERIhMUEIE1FhInEJFDJCUoEVIyRigpGSFjNyobEYk6LBF0NUY3OVs9ElNFZkg5Th/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AIZIiICIiAiIgIiICIiAiIgIiICIiAiIgIiICIsnjGP3zJ7zDZsetVXdLhMfggpoi9xHcnboB3J5DugxiKYekngvqp44rjqZejSA7O/Rdse10g9pJiC0e4YHezlJvCNINM8MiY3H8MtMErOlTLD58/8AvZOJ/wCW+yCqqOgrpKf6xHR1D4difMbE4t2HXntsvMrmAABsBsAtF1J0j091Co5YslxqilqZByroIxFVMPqJW/EfXY7g9wUFUKLsPiR0JvukV3ZUNfJc8aq3ltHcAzYsdzPlSgcmv26Ho4bkdCBx5AREQEREBERAREQEREBERAREQEREBERAREQEREBF+4Y5JpWRRRukke4NYxo3LieQAHcqZnhj8KbWCly7VOj3f8MtJYn9u4dUj16Hy/6u7UHIfDz4ccq1QkhvFx8yx4txAmtkZ+tqRvzEDD19OM/CO3EQQp9aYacYfpvYxacTtEVGxwHn1DvjnqHD70jzzd8ug7ALa4Y44YmRRRtjjY0NYxo2DQOgA7BfpAREQEREGJzDHbRluM1+OX6jZV26viMU8TvTsQezgdiD2IBVV+tGAXHTPUW54ncC6VtO/jpagt2FRTu5xyD5jkR2cHDsrZlFj6RHBWXXALbndJD+12ScU9W4DrTSnYEn92Th2/8AEcggciIgIiICIiAiIgIiICIiAiIgIiICIiAiIgL12e23C8XSmtVqo562uqpBFBTwsLnyPPQADqvpj9numQXqkstloZq641koip6eFu7nuPb/AJknkACTyVjPhg0BtGlVpju91ZBcMvqY/wBoqvtMpWuHOKHfoOxf1dz6DkgwfhZ8N1u09gp8qy+KC4ZY9ofFHydFbdx0b2dJ6v7dG9y6RiIgIsLmuV47hePz37J7tT2y3w/almdzc7s1rRzc47cmgElQo1n8YWTXqeW26c05x+2glv1+djZKuYeoB3bEOv4ndDxDogniiqFr8zzCvuYuddlV8qa5ruJtRLXyukafUOLtwp4eB3Vm7ahYbcbHk1Y+tvVjfHtVSHeSop5N+AuP3nNLXAu7gt357khIpERAWq6wY+3KtLMnx4xh7661zxwgjfaXgJjP5PDT+S2pEFM6LK5jQC15debY1nAKOvngDeXLgkc3bl8likBERAREQEREBERAREQEREBERAREQF78fs90yC9UllstDNXXGslEVPTwt3c9x7f8yTyABJ5L52a2XC83WltVqo5q2uq5RFBBCwufI8nYAAKx3wr6EW7SqwMut3ihqsvrYv2qoBDm0rTz8mI+nTicPtH2AQenww6F2nSfHWVldHDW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" alt="Resultant">
+    <div class="logo-divider"></div>
+    <div class="logo-text">Alteryx <span>→</span> Data Platform Mapper</div>
+  </div>
+  <div class="config-row">
+    <div>
+      <label>Client</label>
+      <input type="text" id="cfg-client" placeholder="Client Name" value="">
+    </div>
+    <div>
+      <label>Database</label>
+      <input type="text" id="cfg-database" placeholder="DATABASE_DW" value="CLIENT_DW">
+    </div>
+    <div>
+      <label>Source System</label>
+      <input type="text" id="cfg-source" placeholder="SAP" value="SAP">
+    </div>
+    <div>
+      <label>Bronze</label>
+      <input type="text" id="cfg-bronze" placeholder="BRONZE" value="BRONZE" style="width:90px">
+    </div>
+    <div>
+      <label>Silver</label>
+      <input type="text" id="cfg-silver" placeholder="SILVER" value="SILVER" style="width:90px">
+    </div>
+    <div>
+      <label>Gold</label>
+      <input type="text" id="cfg-gold" placeholder="GOLD" value="GOLD" style="width:90px">
+    </div>
+  </div>
+  <div class="header-actions">
+    <button class="btn btn-ghost btn-sm" onclick="saveSession()">💾 Save Session</button>
+    <button class="btn btn-ghost btn-sm" onclick="loadSessionFile()">📂 Load Session</button>
+    <button class="btn btn-danger btn-sm" onclick="clearSession()">🗑 Clear</button>
+    <input type="file" id="session-file-input" accept=".json" style="display:none" onchange="loadSessionFromFile(event)">
+  </div>
+</div>
+
+<!-- Tabs -->
+<div class="tabs">
+  <div class="tab active" onclick="showTab('upload')" id="tab-upload">
+    📁 Upload &amp; Parse <span class="badge" id="badge-files">0</span>
+  </div>
+  <div class="tab" onclick="showTab('catalog')" id="tab-catalog">
+    🥉 Source Catalog <span class="badge" id="badge-sources">0</span>
+  </div>
+  <div class="tab" onclick="showTab('transforms')" id="tab-transforms">
+    🥈 Transformations <span class="badge" id="badge-transforms">0</span>
+  </div>
+  <div class="tab" onclick="showTab('metrics')" id="tab-metrics">
+    🥇 Aggregations <span class="badge" id="badge-metrics">0</span>
+  </div>
+  <div class="tab" onclick="showTab('export')" id="tab-export">
+    ⬇️ Export SQL
+  </div>
+</div>
+
+<!-- Content -->
+<div class="content">
+
+  <!-- UPLOAD PANEL -->
+  <div class="panel active" id="panel-upload">
+    <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+      <div class="icon">📂</div>
+      <h3>Drop Alteryx Files Here</h3>
+      <p>Upload workflows and macros together — cross-workflow sources will be automatically consolidated</p>
+      <div class="file-types">
+        <span class="file-type-tag">.yxmd — Workflow</span>
+        <span class="file-type-tag">.yxmc — Macro</span>
+        <span class="file-type-tag">.yxwz — App</span>
+      </div>
+    </div>
+    <input type="file" id="file-input" multiple accept=".yxmd,.yxmc,.yxwz" style="display:none" onchange="handleFiles(event)">
+
+    <div id="file-list" class="file-list"></div>
+
+    <div id="upload-stats" style="display:none; margin-top:20px;">
+      <div class="stats-grid">
+        <div class="stat-card"><div class="value" id="stat-workflows">0</div><div class="label">Workflows / Macros</div></div>
+        <div class="stat-card bronze"><div class="value" id="stat-sources">0</div><div class="label">Unique Source Tables</div></div>
+        <div class="stat-card"><div class="value" id="stat-joins">0</div><div class="label">Total Joins</div></div>
+        <div class="stat-card"><div class="value" id="stat-formulas">0</div><div class="label">Formula Fields</div></div>
+        <div class="stat-card gold"><div class="value" id="stat-aggs">0</div><div class="label">Aggregations</div></div>
+        <div class="stat-card macro"><div class="value" id="stat-macros">0</div><div class="label">Macro References</div></div>
+        <div class="stat-card conflict"><div class="value" id="stat-conflicts">0</div><div class="label">Field Conflicts</div></div>
+      </div>
+
+      <div id="macro-warning" class="macro-alert" style="display:none">
+        ⚗️ <strong>Macro files referenced but not loaded:</strong> <span id="macro-missing-list"></span><br>
+        Load the .yxmc files above to fully expand macro logic.
+      </div>
+      <div id="conflict-warning" class="conflict-alert" style="display:none">
+        ⚠️ <strong>Field type conflicts detected:</strong> Same field name found with different data types across workflows. Review the Source Catalog tab for details.
+      </div>
+    </div>
+  </div>
+
+  <!-- SOURCE CATALOG PANEL (Bronze) -->
+  <div class="panel" id="panel-catalog">
+    <div class="section-header">
+      <div class="section-title">🥉 Bronze Source Catalog — Deduplicated Across All Workflows</div>
+      <div class="section-actions">
+        <button class="btn btn-secondary btn-sm" onclick="expandAll('source')">Expand All</button>
+        <button class="btn btn-secondary btn-sm" onclick="collapseAll('source')">Collapse All</button>
+      </div>
+    </div>
+    <div class="info-alert">
+      Sources appearing in multiple workflows are <strong>consolidated into a single Bronze table</strong>. Fields are merged (union of all queries) and type conflicts are flagged for review.
+    </div>
+    <div id="catalog-container">
+      <div class="empty-state"><div class="icon">📂</div><p>Upload Alteryx files to populate the source catalog</p></div>
+    </div>
+  </div>
+
+  <!-- TRANSFORMATIONS PANEL (Silver) -->
+  <div class="panel" id="panel-transforms">
+    <div class="section-header">
+      <div class="section-title">🥈 Transformation Map — Joins, Formulas &amp; Filters per Workflow</div>
+      <div class="section-actions">
+        <button class="btn btn-secondary btn-sm" onclick="expandAll('transform')">Expand All</button>
+        <button class="btn btn-secondary btn-sm" onclick="collapseAll('transform')">Collapse All</button>
+      </div>
+    </div>
+    <div class="info-alert">
+      Each Alteryx workflow maps to a <strong>Silver entity</strong>. Join logic, formula fields, and filters are translated to target platform SQL. Cross-workflow Silver entities can share Bronze sources.
+    </div>
+    <div id="transforms-container">
+      <div class="empty-state"><div class="icon">⚙️</div><p>Upload Alteryx files to populate transformation map</p></div>
+    </div>
+  </div>
+
+  <!-- AGGREGATIONS PANEL (Gold) -->
+  <div class="panel" id="panel-metrics">
+    <div class="section-header">
+      <div class="section-title">🥇 Business Aggregations — Gold Layer Metrics</div>
+    </div>
+    <div class="info-alert">
+      Summarize tools across all workflows generate <strong>Gold layer tables</strong>. Aggregations are grouped by workflow and labeled with their group-by dimensions and metric functions.
+    </div>
+    <div id="metrics-container">
+      <div class="empty-state"><div class="icon">📊</div><p>Upload Alteryx files to populate aggregations</p></div>
+    </div>
+  </div>
+
+  <!-- EXPORT PANEL -->
+  <div class="panel" id="panel-export">
+    <div class="section-header">
+      <div class="section-title">⬇️ Export SQL — Target Platform SQL</div>
+    </div>
+
+    <div id="export-empty" class="empty-state" style="display:none">
+      <div class="icon">📂</div><p>Upload and parse Alteryx files first</p>
+    </div>
+
+    <div id="export-content">
+      <div class="export-grid">
+        <div class="export-card">
+          <h3 style="color:#B45309">🥉 Bronze Layer</h3>
+          <p>Raw source tables with audit columns. One table per unique source across all workflows.</p>
+          <div class="export-files" id="export-bronze-files"></div>
+          <button class="btn btn-warning btn-sm" onclick="downloadLayer('bronze')">⬇️ Download Bronze SQL</button>
+        </div>
+        <div class="export-card">
+          <h3 style="color:#6B7280">🥈 Silver Layer</h3>
+          <p>Consolidated transformation logic per workflow — joins, formulas, SCD Type 2.</p>
+          <div class="export-files" id="export-silver-files"></div>
+          <button class="btn btn-secondary btn-sm" onclick="downloadLayer('silver')">⬇️ Download Silver SQL</button>
+        </div>
+        <div class="export-card">
+          <h3 style="color:#36A594">🥇 Gold Layer</h3>
+          <p>Business aggregations and KPI views derived from Silver entities.</p>
+          <div class="export-files" id="export-gold-files"></div>
+          <button class="btn btn-success btn-sm" onclick="downloadLayer('gold')">⬇️ Download Gold SQL</button>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:12px; margin-bottom:24px;">
+        <button class="btn btn-primary" onclick="downloadAllZip()">📦 Download All as ZIP</button>
+        <button class="btn btn-secondary" onclick="copyAllSQL()">📋 Copy All SQL to Clipboard</button>
+      </div>
+
+      <div class="section-title" style="margin-bottom:12px;">Preview</div>
+      <div style="display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
+        <button class="btn btn-secondary btn-sm" onclick="previewLayer('bronze')">🥉 Bronze</button>
+        <button class="btn btn-secondary btn-sm" onclick="previewLayer('silver')">🥈 Silver</button>
+        <button class="btn btn-secondary btn-sm" onclick="previewLayer('gold')">🥇 Gold</button>
+      </div>
+      <div class="sql-preview" id="sql-preview-box">-- Select a layer above to preview generated SQL</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// =============================================================
+// STATE
+// =============================================================
+const state = {
+  workflows: {},
+  macros: {},
+  catalog: {
+    sources: {},
+    conflicts: []
+  },
+  config: {
+    clientName: '',
+    database: 'CLIENT_DW',
+    source: 'SAP',
+    bronze: 'BRONZE',
+    silver: 'SILVER',
+    gold: 'GOLD'
+  }
+};
+
+function getConfig() {
+  return {
+    clientName: document.getElementById('cfg-client').value || 'CLIENT',
+    database: document.getElementById('cfg-database').value || 'CLIENT_DW',
+    source: document.getElementById('cfg-source').value || 'SAP',
+    bronze: document.getElementById('cfg-bronze').value || 'BRONZE',
+    silver: document.getElementById('cfg-silver').value || 'SILVER',
+    gold: document.getElementById('cfg-gold').value || 'GOLD'
+  };
+}
+
+// =============================================================
+// PARSER — Alteryx XML
+// =============================================================
+function parseAlteryxFile(xmlString, filename) {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(xmlString, 'text/xml');
+  const isMacro = filename.toLowerCase().endsWith('.yxmc');
+  const result = {
+    filename, name: filename.replace(/\.(yxmd|yxmc|yxwz)$/i, ''), isMacro,
+    sources: [], joins: [], formulas: [], aggregations: [], filters: [],
+    selects: [], unions: [], macroRefs: [], connections: [], error: null
+  };
+  const parseError = doc.querySelector('parsererror');
+  if (parseError) { result.error = 'XML parse error — file may be corrupt'; return result; }
+  doc.querySelectorAll('Connection').forEach(conn => {
+    const origin = conn.querySelector('Origin');
+    const dest = conn.querySelector('Destination');
+    if (origin && dest) {
+      result.connections.push({
+        fromId: origin.getAttribute('ToolID'), fromPort: origin.getAttribute('Connection') || '',
+        toId: dest.getAttribute('ToolID'), toPort: dest.getAttribute('Connection') || ''
+      });
+    }
+  });
+  doc.querySelectorAll('Node').forEach(node => {
+    const toolId = node.getAttribute('ToolID');
+    const guiSettings = node.querySelector('GuiSettings');
+    const plugin = guiSettings ? (guiSettings.getAttribute('Plugin') || '') : '';
+    if (plugin.includes('DbFileInput') || plugin.includes('InputData')) {
+      const src = parseDbInput(node, toolId); if (src) result.sources.push(src);
+    } else if (plugin.includes('Join')) {
+      result.joins.push(parseJoin(node, toolId));
+    } else if (plugin.includes('Formula') && !plugin.includes('Multi')) {
+      result.formulas.push(...parseFormula(node, toolId));
+    } else if (plugin.includes('MultiRowFormula') || plugin.includes('MultiFieldFormula')) {
+      result.formulas.push(...parseFormula(node, toolId));
+    } else if (plugin.includes('Summarize')) {
+      const agg = parseSummarize(node, toolId); if (agg) result.aggregations.push(agg);
+    } else if (plugin.includes('Filter')) {
+      result.filters.push(parseFilter(node, toolId));
+    } else if (plugin.includes('AlteryxSelect')) {
+      const sel = parseSelect(node, toolId); if (sel) result.selects.push(sel);
+    } else if (plugin.includes('Union')) {
+      result.unions.push({ toolId });
+    } else if (isMacroPlugin(plugin)) {
+      const macroRef = parseMacroRef(node, toolId); if (macroRef) result.macroRefs.push(macroRef);
+    }
+  });
+  return result;
+}
+
+function isMacroPlugin(plugin) {
+  return plugin.includes('Macro') || plugin.includes('AlteryxGuiToolkit.Questions') ||
+    (!plugin.includes('Alteryx') && !plugin.includes('Spatial') && plugin.length > 5 && plugin.includes('.'));
+}
+
+function parseDbInput(node, toolId) {
+  const config = node.querySelector('Configuration');
+  if (!config) return null;
+  const fileElem = config.querySelector('File');
+  const rawText = fileElem ? (fileElem.textContent || fileElem.getAttribute('value') || '') : '';
+  let query = rawText;
+  if (rawText.includes('|||')) { query = rawText.split('|||').slice(1).join('|||').trim(); }
+  const annotation = node.querySelector('AnnotationText');
+  const label = annotation ? annotation.textContent.trim() : '';
+  const tables = extractTablesFromQuery(query);
+  const primaryTable = tables[0] || label || `source_${toolId}`;
+  const fields = [];
+  const metaInfo = node.querySelector('MetaInfo RecordInfo');
+  if (metaInfo) {
+    metaInfo.querySelectorAll('Field').forEach(f => {
+      fields.push({ name: f.getAttribute('name'), type: f.getAttribute('type') || 'V_WString', size: f.getAttribute('size'), scale: f.getAttribute('scale') });
+    });
+  }
+  if (fields.length === 0 && query.toLowerCase().includes('select')) { extractFieldsFromSQL(query).forEach(f => fields.push(f)); }
+  return { toolId, rawQuery: query, tables, primaryTable, label, fields, snowflakeTable: sanitizeSnowflakeName(primaryTable) };
+}
+
+function extractTablesFromQuery(query) {
+  if (!query) return [];
+  const tables = [];
+  const patterns = [/from\s+\[?(\w+)\]?\.\[?(\w+)\]?/gi, /join\s+\[?(\w+)\]?\.\[?(\w+)\]?/gi, /from\s+(\w+\.\w+)/gi, /join\s+(\w+\.\w+)/gi];
+  patterns.forEach(pattern => {
+    let m;
+    while ((m = pattern.exec(query)) !== null) {
+      const table = m[2] ? `${m[1]}.${m[2]}` : m[1];
+      if (!tables.includes(table)) tables.push(table);
+    }
+  });
+  return tables;
+}
+
+function extractFieldsFromSQL(query) {
+  const fields = [];
+  const selectMatch = query.match(/select\s+([\s\S]+?)\s+from/i);
+  if (!selectMatch) return fields;
+  selectMatch[1].split(',').forEach(col => {
+    const parts = col.trim().replace(/\[/g, '').replace(/\]/g, '').split('.');
+    const name = parts[parts.length - 1].trim();
+    if (name && !name.includes('*')) { fields.push({ name, type: 'V_WString', size: '255', scale: null }); }
+  });
+  return fields;
+}
+
+function parseJoin(node, toolId) {
+  const config = node.querySelector('Configuration');
+  const joinInfo = { toolId, leftKeys: [], rightKeys: [], joinType: 'inner' };
+  if (!config) return joinInfo;
+  config.querySelectorAll('JoinInfo').forEach(ji => {
+    const connection = ji.getAttribute('connection');
+    const keys = Array.from(ji.querySelectorAll('Field')).map(f => f.getAttribute('field')).filter(Boolean);
+    if (connection === 'Left') joinInfo.leftKeys = keys;
+    else if (connection === 'Right') joinInfo.rightKeys = keys;
+  });
+  return joinInfo;
+}
+
+function parseFormula(node, toolId) {
+  const config = node.querySelector('Configuration');
+  const formulas = [];
+  if (!config) return formulas;
+  config.querySelectorAll('FormulaField').forEach(ff => {
+    const field = ff.getAttribute('field');
+    const expr = ff.getAttribute('expression') || ff.getAttribute('Expression');
+    const type = ff.getAttribute('type') || 'V_WString';
+    if (field) { formulas.push({ toolId, field, expression: expr || '', type }); }
+  });
+  return formulas;
+}
+
+function parseSummarize(node, toolId) {
+  const config = node.querySelector('Configuration');
+  const agg = { toolId, groupBy: [], metrics: [] };
+  if (!config) return agg;
+  config.querySelectorAll('SummarizeField').forEach(sf => {
+    const action = sf.getAttribute('action');
+    const field = sf.getAttribute('field');
+    const rename = sf.getAttribute('rename') || field;
+    if (!field) return;
+    if (action === 'GroupBy') { agg.groupBy.push(field); }
+    else { agg.metrics.push({ field, action, rename }); }
+  });
+  return agg;
+}
+
+function parseFilter(node, toolId) {
+  const config = node.querySelector('Configuration');
+  const expr = config ? (config.querySelector('Expression')?.textContent || config.querySelector('FilterExpression')?.textContent || '') : '';
+  return { toolId, expression: expr };
+}
+
+function parseSelect(node, toolId) {
+  const config = node.querySelector('Configuration');
+  if (!config) return null;
+  const fields = [];
+  config.querySelectorAll('SelectField').forEach(sf => {
+    const name = sf.getAttribute('field');
+    const selected = sf.getAttribute('selected') !== 'False';
+    const rename = sf.getAttribute('rename');
+    const type = sf.getAttribute('type');
+    if (name) fields.push({ name, selected, rename: rename || name, type });
+  });
+  return { toolId, fields };
+}
+
+function parseMacroRef(node, toolId) {
+  const config = node.querySelector('Configuration');
+  let macroFile = '';
+  if (config) { macroFile = config.querySelector('MacroFileName')?.textContent || config.querySelector('Macro')?.getAttribute('file') || ''; }
+  const guiSettings = node.querySelector('GuiSettings');
+  const plugin = guiSettings?.getAttribute('Plugin') || '';
+  const macroName = macroFile.split(/[/\\]/).pop().replace(/\.yxmc$/i, '') || plugin.split('.').pop();
+  return { toolId, macroFile, macroName, plugin };
+}
+
+// =============================================================
+// CONSOLIDATOR
+// =============================================================
+function consolidateSources() {
+  state.catalog.sources = {};
+  state.catalog.conflicts = [];
+  const allWorkflows = { ...state.workflows, ...state.macros };
+  Object.values(allWorkflows).forEach(workflow => {
+    workflow.sources.forEach(src => {
+      const key = sanitizeSnowflakeName(src.primaryTable).toUpperCase();
+      if (!key) return;
+      if (!state.catalog.sources[key]) {
+        state.catalog.sources[key] = { key, rawTable: src.primaryTable, snowflakeTable: key.toLowerCase(), fields: {}, workflows: [], queries: [], fieldConflicts: [] };
+      }
+      const entry = state.catalog.sources[key];
+      if (!entry.workflows.includes(workflow.name)) { entry.workflows.push(workflow.name); }
+      if (src.rawQuery && !entry.queries.includes(src.rawQuery)) { entry.queries.push(src.rawQuery); }
+      src.fields.forEach(f => {
+        if (!f.name) return;
+        const fKey = f.name.toUpperCase();
+        const sfType = mapToSnowflakeType(f.type, f.size, f.scale);
+        if (!entry.fields[fKey]) {
+          entry.fields[fKey] = { name: f.name, alteryxType: f.type, snowflakeType: sfType, size: f.size, scale: f.scale, workflows: [workflow.name], conflict: false };
+        } else {
+          if (!entry.fields[fKey].workflows.includes(workflow.name)) { entry.fields[fKey].workflows.push(workflow.name); }
+          if (entry.fields[fKey].snowflakeType !== sfType) {
+            entry.fields[fKey].conflict = true;
+            const conflict = { table: key, field: f.name, type1: entry.fields[fKey].snowflakeType, type2: sfType };
+            state.catalog.conflicts.push(conflict);
+            entry.fieldConflicts.push(conflict);
+            entry.fields[fKey].snowflakeType = resolveTypeConflict(entry.fields[fKey].snowflakeType, sfType);
+          }
+        }
+      });
+    });
+  });
+}
+
+function resolveTypeConflict(type1, type2) {
+  const priority = ['VARCHAR', 'NUMBER', 'FLOAT', 'INTEGER', 'SMALLINT', 'DATE', 'TIMESTAMP_NTZ', 'BOOLEAN'];
+  const p1 = priority.findIndex(p => type1.startsWith(p));
+  const p2 = priority.findIndex(p => type2.startsWith(p));
+  if (p1 === -1) return type2; if (p2 === -1) return type1;
+  return p1 <= p2 ? type1 : type2;
+}
+
+function mapToSnowflakeType(alteryxType, size, scale) {
+  const mapping = {
+    'V_WString': () => `VARCHAR(${Math.min(parseInt(size) || 16777216, 16777216)})`,
+    'V_String': () => `VARCHAR(${Math.min(parseInt(size) || 16777216, 16777216)})`,
+    'WString': () => `VARCHAR(${Math.min(parseInt(size) || 255, 16777216)})`,
+    'String': () => `VARCHAR(${Math.min(parseInt(size) || 255, 16777216)})`,
+    'FixedDecimal': () => `NUMBER(${size || 38},${scale || 10})`,
+    'Double': () => 'FLOAT', 'Float': () => 'FLOAT', 'Int64': () => 'BIGINT',
+    'Int32': () => 'INTEGER', 'Int16': () => 'SMALLINT', 'Byte': () => 'SMALLINT',
+    'Bool': () => 'BOOLEAN', 'Date': () => 'DATE', 'DateTime': () => 'TIMESTAMP_NTZ',
+    'Time': () => 'TIME', 'Blob': () => 'VARIANT', 'SpatialObj': () => 'GEOGRAPHY'
+  };
+  const fn = mapping[alteryxType];
+  return fn ? fn() : 'VARCHAR(16777216)';
+}
+
+function sanitizeSnowflakeName(name) {
+  if (!name) return '';
+  const clean = name.replace(/\[|\]/g, '').replace(/\s+/g, '_');
+  const parts = clean.split('.');
+  return parts[parts.length - 1].toUpperCase();
+}
+
+// =============================================================
+// SQL GENERATORS
+// =============================================================
+function generateBronzeSQL() {
+  const cfg = getConfig();
+  const lines = [];
+  lines.push(`-- ================================================================`);
+  lines.push(`-- BRONZE LAYER — ${cfg.clientName || 'CLIENT'} — Raw Data Ingestion`);
+  lines.push(`-- Database: ${cfg.database}`);
+  lines.push(`-- Generated: ${new Date().toISOString().split('T')[0]}`);
+  lines.push(`-- Source System: ${cfg.source}`);
+  lines.push(`-- ================================================================`);
+  lines.push('');
+  lines.push(`USE DATABASE ${cfg.database};`);
+  lines.push(`CREATE SCHEMA IF NOT EXISTS ${cfg.bronze};`);
+  lines.push(`USE SCHEMA ${cfg.bronze};`);
+  lines.push('');
+  Object.values(state.catalog.sources).forEach(src => {
+    const tableName = `${cfg.bronze}.${src.snowflakeTable.toLowerCase()}`;
+    lines.push(`-- ----------------------------------------------------------------`);
+    lines.push(`-- Source: ${src.rawTable}`);
+    lines.push(`-- Workflows: ${src.workflows.join(', ')}`);
+    if (src.fieldConflicts.length > 0) { lines.push(`-- ⚠ Field type conflicts resolved: ${src.fieldConflicts.map(c => c.field).join(', ')}`); }
+    lines.push(`-- ----------------------------------------------------------------`);
+    lines.push(`CREATE OR REPLACE TABLE ${tableName} (`);
+    lines.push(`    -- Audit columns`);
+    lines.push(`    _src_load_ts        TIMESTAMP_NTZ DEFAULT CURRENT_TIMESTAMP(),`);
+    lines.push(`    _src_load_id        VARCHAR(100)  DEFAULT UUID_STRING(),`);
+    lines.push(`    _src_system         VARCHAR(50)   DEFAULT '${cfg.source}',`);
+    lines.push(`    _src_workflow       VARCHAR(255),`);
+    lines.push('');
+    lines.push(`    -- Source columns`);
+    const fieldList = Object.values(src.fields);
+    fieldList.forEach((f, i) => {
+      const comma = i < fieldList.length - 1 ? ',' : '';
+      const conflict = f.conflict ? '  -- ⚠ type conflict resolved' : '';
+      lines.push(`    ${f.name.padEnd(30)} ${f.snowflakeType}${comma}${conflict}`);
+    });
+    lines.push(`);`); lines.push('');
+    if (src.queries.length > 0) {
+      const cleanQuery = src.queries[0].includes('|||') ? src.queries[0].split('|||').slice(1).join('|||').trim() : src.queries[0];
+      if (cleanQuery && cleanQuery.toLowerCase().includes('select')) {
+        lines.push(`-- Load: ${tableName}`);
+        lines.push(`INSERT INTO ${tableName} (_src_workflow, ${fieldList.map(f => f.name).join(', ')})`);
+        lines.push(`SELECT`);
+        lines.push(`    '${src.workflows[0]}' AS _src_workflow,`);
+        lines.push(`    ${fieldList.map(f => f.name).join(',\n    ')}`);
+        lines.push(`FROM (`);
+        cleanQuery.split('\n').forEach(l => lines.push(`    ${l}`));
+        lines.push(`);`); lines.push('');
+      }
+    }
+  });
+  return lines.join('\n');
+}
+
+function generateSilverSQL() {
+  const cfg = getConfig();
+  const lines = [];
+  lines.push(`-- ================================================================`);
+  lines.push(`-- SILVER LAYER — ${cfg.clientName || 'CLIENT'} — Conformed & Transformed`);
+  lines.push(`-- Database: ${cfg.database}`);
+  lines.push(`-- Generated: ${new Date().toISOString().split('T')[0]}`);
+  lines.push(`-- Pattern: SCD Type 2 with hash-based change detection`);
+  lines.push(`-- ================================================================`);
+  lines.push('');
+  lines.push(`USE DATABASE ${cfg.database};`);
+  lines.push(`CREATE SCHEMA IF NOT EXISTS ${cfg.silver};`);
+  lines.push(`USE SCHEMA ${cfg.silver};`);
+  lines.push('');
+  Object.values(state.workflows).forEach(workflow => {
+    const silverName = `${cfg.silver}.${sanitizeSnowflakeName(workflow.name).toLowerCase()}`;
+    lines.push(`-- ----------------------------------------------------------------`);
+    lines.push(`-- Silver Entity: ${workflow.name}`);
+    lines.push(`-- Sources: ${workflow.sources.map(s => s.primaryTable).join(', ')}`);
+    lines.push(`-- Joins: ${workflow.joins.length} | Formulas: ${workflow.formulas.length} | Filters: ${workflow.filters.length}`);
+    lines.push(`-- ----------------------------------------------------------------`);
+    const allFields = {};
+    workflow.sources.forEach(src => {
+      src.fields.forEach(f => {
+        if (f.name && !allFields[f.name.toUpperCase()]) { allFields[f.name.toUpperCase()] = { name: f.name, snowflakeType: mapToSnowflakeType(f.type, f.size, f.scale) }; }
+      });
+    });
+    workflow.formulas.forEach(f => {
+      if (f.field && !allFields[f.field.toUpperCase()]) { allFields[f.field.toUpperCase()] = { name: f.field, snowflakeType: mapToSnowflakeType(f.type, null, null) }; }
+    });
+    const fieldList = Object.values(allFields);
+    lines.push(`CREATE OR REPLACE TABLE ${silverName} (`);
+    lines.push(`    -- SCD Type 2 control columns`);
+    lines.push(`    _sk                 VARCHAR(64)   NOT NULL,`);
+    lines.push(`    _bk                 VARCHAR(255),`);
+    lines.push(`    _is_current         BOOLEAN       DEFAULT TRUE,`);
+    lines.push(`    _valid_from         TIMESTAMP_NTZ DEFAULT CURRENT_TIMESTAMP(),`);
+    lines.push(`    _valid_to           TIMESTAMP_NTZ,`);
+    lines.push(`    _row_hash           VARCHAR(64),`);
+    lines.push(`    _src_workflow       VARCHAR(255),`);
+    lines.push(`    _silver_load_ts     TIMESTAMP_NTZ DEFAULT CURRENT_TIMESTAMP(),`);
+    lines.push('');
+    lines.push(`    -- Business columns`);
+    fieldList.forEach((f, i) => {
+      const comma = i < fieldList.length - 1 ? ',' : '';
+      lines.push(`    ${f.name.padEnd(30)} ${f.snowflakeType}${comma}`);
+    });
+    lines.push(`);`); lines.push('');
+    lines.push(`CREATE OR REPLACE VIEW ${silverName}_stg AS`);
+    lines.push(`SELECT`);
+    workflow.formulas.slice(0, 10).forEach(f => { lines.push(`    ${translateAlteryxFormula(f.expression)} AS ${f.field},  -- formula`); });
+    const formulaFields = new Set(workflow.formulas.map(f => f.field?.toUpperCase()));
+    if (fieldList.length > 0) {
+      fieldList.filter(f => !formulaFields.has(f.name.toUpperCase())).slice(0, 20).forEach(f => lines.push(`    ${f.name},`));
+    }
+    lines.push(`    CURRENT_TIMESTAMP() AS _silver_load_ts`);
+    lines.push(`FROM ${cfg.bronze}.${workflow.sources[0] ? sanitizeSnowflakeName(workflow.sources[0].primaryTable).toLowerCase() : 'source'} s0`);
+    workflow.joins.slice(0, 5).forEach((j, idx) => {
+      if (j.leftKeys.length > 0) {
+        const onClause = j.leftKeys.map((k, i) => `s0.${k} = s${idx+1}.${j.rightKeys[i] || k}`).join(' AND ');
+        lines.push(`INNER JOIN ${cfg.bronze}.source_${idx+1} s${idx+1} ON ${onClause}`);
+      }
+    });
+    workflow.filters.slice(0, 3).forEach(f => { if (f.expression) lines.push(`WHERE ${translateFilterExpression(f.expression)}`); });
+    lines.push(`;`); lines.push('');
+    lines.push(`CREATE OR REPLACE PROCEDURE ${cfg.silver}.merge_${sanitizeSnowflakeName(workflow.name).toLowerCase()}()`);
+    lines.push(`RETURNS STRING LANGUAGE SQL AS`);
+    lines.push(`$$`);
+    lines.push(`BEGIN`);
+    lines.push(`    UPDATE ${silverName} t SET _is_current = FALSE, _valid_to = CURRENT_TIMESTAMP()`);
+    lines.push(`    FROM ${silverName}_stg s WHERE t._bk = s._bk::VARCHAR AND t._is_current = TRUE AND t._row_hash != MD5(s::VARCHAR);`);
+    lines.push('');
+    lines.push(`    INSERT INTO ${silverName}`);
+    lines.push(`    SELECT MD5(CONCAT_WS('||', ${fieldList.slice(0, 2).map(f => f.name).join(', ')})) AS _sk,`);
+    lines.push(`        ${fieldList.length > 0 ? fieldList[0].name : 'NULL'}::VARCHAR AS _bk,`);
+    lines.push(`        TRUE, CURRENT_TIMESTAMP(), NULL, MD5(s::VARCHAR), '${workflow.name}', CURRENT_TIMESTAMP(),`);
+    lines.push(`        ${fieldList.map(f => f.name).join(', ')}`);
+    lines.push(`    FROM ${silverName}_stg s LEFT JOIN ${silverName} t ON s._bk::VARCHAR = t._bk AND t._is_current = TRUE`);
+    lines.push(`    WHERE t._bk IS NULL OR t._row_hash != MD5(s::VARCHAR);`);
+    lines.push(`    RETURN 'Silver merge complete: ' || CURRENT_TIMESTAMP();`);
+    lines.push(`END;`);
+    lines.push(`$$;`); lines.push('');
+  });
+  return lines.join('\n');
+}
+
+function generateGoldSQL() {
+  const cfg = getConfig();
+  const lines = [];
+  lines.push(`-- ================================================================`);
+  lines.push(`-- GOLD LAYER — ${cfg.clientName || 'CLIENT'} — Business Aggregations`);
+  lines.push(`-- Database: ${cfg.database}`);
+  lines.push(`-- Generated: ${new Date().toISOString().split('T')[0]}`);
+  lines.push(`-- ================================================================`);
+  lines.push('');
+  lines.push(`USE DATABASE ${cfg.database};`);
+  lines.push(`CREATE SCHEMA IF NOT EXISTS ${cfg.gold};`);
+  lines.push(`USE SCHEMA ${cfg.gold};`);
+  lines.push('');
+  Object.values(state.workflows).forEach(workflow => {
+    workflow.aggregations.forEach((agg, idx) => {
+      const goldName = `${cfg.gold}.${sanitizeSnowflakeName(workflow.name).toLowerCase()}_agg_${idx + 1}`;
+      const silverSrc = `${cfg.silver}.${sanitizeSnowflakeName(workflow.name).toLowerCase()}`;
+      lines.push(`-- ----------------------------------------------------------------`);
+      lines.push(`-- Gold Aggregation: ${workflow.name} — Agg ${idx + 1}`);
+      lines.push(`-- Group By: ${agg.groupBy.join(', ') || 'N/A'} | Metrics: ${agg.metrics.map(m => `${m.action}(${m.field})`).join(', ') || 'N/A'}`);
+      lines.push(`-- ----------------------------------------------------------------`);
+      lines.push(`CREATE OR REPLACE TABLE ${goldName} (`);
+      lines.push(`    report_date         DATE,`);
+      lines.push(`    report_month        VARCHAR(7),`);
+      lines.push(`    report_year         INTEGER,`);
+      agg.groupBy.forEach(g => { lines.push(`    ${g.replace(/[^a-zA-Z0-9_]/g, '_').toLowerCase().padEnd(30)} VARCHAR(255),`); });
+      agg.metrics.forEach(m => { lines.push(`    ${(m.rename || m.field).replace(/[^a-zA-Z0-9_]/g, '_').toLowerCase().padEnd(30)} ${getAggResultType(m.action)},`); });
+      lines.push(`    _gold_load_ts       TIMESTAMP_NTZ DEFAULT CURRENT_TIMESTAMP()`);
+      lines.push(`);`); lines.push('');
+      lines.push(`INSERT INTO ${goldName} SELECT`);
+      lines.push(`    DATE_TRUNC('day', CURRENT_DATE()) AS report_date,`);
+      lines.push(`    TO_VARCHAR(CURRENT_DATE(), 'YYYY-MM') AS report_month,`);
+      lines.push(`    YEAR(CURRENT_DATE()) AS report_year,`);
+      agg.groupBy.forEach(g => { lines.push(`    ${g} AS ${g.replace(/[^a-zA-Z0-9_]/g, '_').toLowerCase()},`); });
+      agg.metrics.forEach((m, i) => {
+        const comma = i < agg.metrics.length - 1 ? ',' : '';
+        lines.push(`    ${mapAggFunction(m.action)}(${m.field}) AS ${(m.rename || m.field).replace(/[^a-zA-Z0-9_]/g, '_').toLowerCase()}${comma}`);
+      });
+      lines.push(`FROM ${silverSrc} WHERE _is_current = TRUE`);
+      lines.push(agg.groupBy.length > 0 ? `GROUP BY report_date, report_month, report_year, ${agg.groupBy.map(g => g.replace(/[^a-zA-Z0-9_]/g, '_').toLowerCase()).join(', ')};` : `GROUP BY report_date, report_month, report_year;`);
+      lines.push('');
+      lines.push(`CREATE OR REPLACE VIEW ${cfg.gold}.vw_${sanitizeSnowflakeName(workflow.name).toLowerCase()}_current AS SELECT * FROM ${goldName} WHERE report_date = CURRENT_DATE();`);
+      lines.push(`CREATE OR REPLACE VIEW ${cfg.gold}.vw_${sanitizeSnowflakeName(workflow.name).toLowerCase()}_mtd AS SELECT * FROM ${goldName} WHERE report_month = TO_VARCHAR(CURRENT_DATE(), 'YYYY-MM');`);
+      lines.push(`CREATE OR REPLACE VIEW ${cfg.gold}.vw_${sanitizeSnowflakeName(workflow.name).toLowerCase()}_ytd AS SELECT * FROM ${goldName} WHERE report_year = YEAR(CURRENT_DATE());`);
+      lines.push('');
+    });
+  });
+  return lines.join('\n');
+}
+
+// =============================================================
+// FORMULA TRANSLATORS
+// =============================================================
+function translateAlteryxFormula(expr) {
+  if (!expr) return 'NULL';
+  let s = expr;
+  s = s.replace(/\[([^\]]+)\]/g, '$1');
+  s = s.replace(/\bIF\b/gi, 'CASE WHEN').replace(/\bTHEN\b/gi, 'THEN').replace(/\bELSEIF\b/gi, 'WHEN').replace(/\bELSE\b/gi, 'ELSE').replace(/\bENDIF\b/gi, 'END');
+  s = s.replace(/DateTimeYear\(([^)]+)\)/gi, 'YEAR($1)').replace(/DateTimeMonth\(([^)]+)\)/gi, 'MONTH($1)').replace(/DateTimeDay\(([^)]+)\)/gi, 'DAY($1)');
+  s = s.replace(/DateTimeFormat\(([^,]+),\s*'([^']+)'\)/gi, "TO_VARCHAR($1, '$2')").replace(/DateTimeToday\(\)/gi, 'CURRENT_DATE()').replace(/DateTimeNow\(\)/gi, 'CURRENT_TIMESTAMP()');
+  s = s.replace(/\bLeft\(([^,]+),\s*(\d+)\)/gi, 'LEFT($1, $2)').replace(/\bRight\(([^,]+),\s*(\d+)\)/gi, 'RIGHT($1, $2)').replace(/\bMid\(([^,]+),\s*(\d+),\s*(\d+)\)/gi, 'SUBSTR($1, $2, $3)');
+  s = s.replace(/\bContains\(([^,]+),\s*"([^"]+)"\)/gi, "CONTAINS($1, '$2')").replace(/\bLength\(([^)]+)\)/gi, 'LENGTH($1)');
+  s = s.replace(/\bToNumber\(([^)]+)\)/gi, 'TRY_CAST($1 AS NUMBER)').replace(/\bToString\(([^)]+)\)/gi, 'CAST($1 AS VARCHAR)');
+  s = s.replace(/\bUpper\(([^)]+)\)/gi, 'UPPER($1)').replace(/\bLower\(([^)]+)\)/gi, 'LOWER($1)');
+  s = s.replace(/\bIsNull\(([^)]+)\)/gi, '($1 IS NULL)').replace(/\bIsEmpty\(([^)]+)\)/gi, "($1 IS NULL OR $1 = '')");
+  s = s.replace(/\bIif\(([^,]+),\s*([^,]+),\s*([^)]+)\)/gi, 'IFF($1, $2, $3)');
+  return s;
+}
+
+function translateFilterExpression(expr) { return expr ? translateAlteryxFormula(expr) : '1=1'; }
+
+function mapAggFunction(action) {
+  const map = { 'Sum': 'SUM', 'Avg': 'AVG', 'AvgNo0': 'AVG', 'Count': 'COUNT', 'CountDistinct': 'COUNT(DISTINCT', 'Min': 'MIN', 'Max': 'MAX', 'First': 'FIRST_VALUE', 'Last': 'LAST_VALUE', 'Median': 'MEDIAN', 'Concat': 'LISTAGG', 'ConcatDistinct': 'LISTAGG' };
+  return map[action] || 'SUM';
+}
+
+function getAggResultType(action) {
+  if (['Sum', 'Avg', 'AvgNo0', 'Median'].includes(action)) return 'NUMBER(38,4)';
+  if (['Count', 'CountDistinct'].includes(action)) return 'INTEGER';
+  if (['Min', 'Max', 'First', 'Last'].includes(action)) return 'VARCHAR(255)';
+  if (['Concat', 'ConcatDistinct'].includes(action)) return 'VARCHAR(16777216)';
+  return 'NUMBER(38,4)';
+}
+
+// =============================================================
+// FILE HANDLING
+// =============================================================
+function handleFiles(event) { const files = Array.from(event.target.files); processFiles(files); event.target.value = ''; }
+
+function processFiles(files) {
+  const readers = files.map(file => new Promise(resolve => {
+    const reader = new FileReader();
+    reader.onload = e => resolve({ name: file.name, content: e.target.result, size: file.size });
+    reader.readAsText(file);
+  }));
+  Promise.all(readers).then(results => {
+    results.forEach(({ name, content }) => {
+      const parsed = parseAlteryxFile(content, name);
+      if (name.toLowerCase().endsWith('.yxmc')) { state.macros[name] = parsed; } else { state.workflows[name] = parsed; }
+      addFileToList(name, parsed);
+    });
+    consolidateSources();
+    updateAllUI();
+  });
+}
+
+function addFileToList(filename, parsed) {
+  const list = document.getElementById('file-list');
+  const div = document.createElement('div');
+  div.className = `file-item ${parsed.error ? 'error' : 'parsed'}`;
+  div.id = `file-${btoa(filename).replace(/=/g,'').slice(0,10)}`;
+  div.innerHTML = `
+    <div class="file-icon">${parsed.isMacro ? '⚗️' : '📋'}</div>
+    <div class="file-info">
+      <div class="file-name">${filename}</div>
+      <div class="file-meta">${parsed.error ? `⚠ ${parsed.error}` : `${parsed.isMacro ? 'Macro' : 'Workflow'} — parsed successfully`}</div>
+      ${!parsed.error ? `<div class="file-stats" style="margin-top:6px">
+        <span class="stat-chip highlight">📥 ${parsed.sources.length} sources</span>
+        <span class="stat-chip">🔗 ${parsed.joins.length} joins</span>
+        <span class="stat-chip">⚙️ ${parsed.formulas.length} formulas</span>
+        <span class="stat-chip">📊 ${parsed.aggregations.length} aggs</span>
+        ${parsed.macroRefs.length > 0 ? `<span class="stat-chip" style="color:#7C3AED">⚗️ ${parsed.macroRefs.length} macro refs</span>` : ''}
+      </div>` : ''}
+    </div>
+    <button class="btn btn-danger btn-sm btn-icon" onclick="removeFile('${filename}')" title="Remove">✕</button>`;
+  list.appendChild(div);
+}
+
+function removeFile(filename) {
+  delete state.workflows[filename]; delete state.macros[filename];
+  const el = document.getElementById(`file-${btoa(filename).replace(/=/g,'').slice(0,10)}`);
+  if (el) el.remove();
+  consolidateSources(); updateAllUI();
+}
+
+// =============================================================
+// UI RENDERERS
+// =============================================================
+function updateAllUI() {
+  const allWf = Object.values(state.workflows);
+  const wfCount = Object.keys(state.workflows).length + Object.keys(state.macros).length;
+  const srcCount = Object.keys(state.catalog.sources).length;
+  document.getElementById('badge-files').textContent = wfCount;
+  document.getElementById('badge-sources').textContent = srcCount;
+  document.getElementById('badge-transforms').textContent = Object.keys(state.workflows).length;
+  document.getElementById('badge-metrics').textContent = allWf.reduce((a, w) => a + w.aggregations.length, 0);
+  document.getElementById('stat-workflows').textContent = wfCount;
+  document.getElementById('stat-sources').textContent = srcCount;
+  document.getElementById('stat-joins').textContent = allWf.reduce((a, w) => a + w.joins.length, 0);
+  document.getElementById('stat-formulas').textContent = allWf.reduce((a, w) => a + w.formulas.length, 0);
+  document.getElementById('stat-aggs').textContent = allWf.reduce((a, w) => a + w.aggregations.length, 0);
+  document.getElementById('stat-macros').textContent = allWf.reduce((a, w) => a + w.macroRefs.length, 0);
+  document.getElementById('stat-conflicts').textContent = state.catalog.conflicts.length;
+  if (wfCount > 0) document.getElementById('upload-stats').style.display = 'block';
+  const allMacroRefs = new Set(allWf.flatMap(w => w.macroRefs.map(m => m.macroName)));
+  const loadedMacros = new Set(Object.values(state.macros).map(m => m.name));
+  const missingMacros = [...allMacroRefs].filter(m => m && !loadedMacros.has(m));
+  const macroWarn = document.getElementById('macro-warning');
+  if (missingMacros.length > 0) { macroWarn.style.display = 'block'; document.getElementById('macro-missing-list').textContent = missingMacros.join(', '); }
+  else { macroWarn.style.display = 'none'; }
+  document.getElementById('conflict-warning').style.display = state.catalog.conflicts.length > 0 ? 'block' : 'none';
+  renderCatalog(); renderTransforms(); renderMetrics(); renderExport();
+}
+
+function renderCatalog() {
+  const container = document.getElementById('catalog-container');
+  const sources = Object.values(state.catalog.sources);
+  if (sources.length === 0) { container.innerHTML = '<div class="empty-state"><div class="icon">📂</div><p>Upload Alteryx files to populate the source catalog</p></div>'; return; }
+  container.innerHTML = sources.map(src => {
+    const fields = Object.values(src.fields);
+    return `<div class="source-table">
+      <div class="source-table-header" onclick="toggleAccordion('src-body-${src.key}', this)">
+        <span class="toggle-icon">▶</span>
+        <span class="source-table-name">${src.key}</span>
+        <div style="display:flex;gap:6px;align-items:center">
+          ${src.fieldConflicts.length > 0 ? `<span class="conflict-badge">⚠ ${src.fieldConflicts.length} conflicts</span>` : ''}
+          <span class="stat-chip">${fields.length} fields</span>
+          <span class="stat-chip" style="color:#0074C8">${src.workflows.length} workflow${src.workflows.length > 1 ? 's' : ''}</span>
+        </div>
+      </div>
+      <div class="source-table-body" id="src-body-${src.key}">
+        <div class="workflow-tags" style="margin-bottom:12px">${src.workflows.map(w => `<span class="workflow-tag">${w}</span>`).join('')}</div>
+        <div class="section-label">Fields (${fields.length})</div>
+        <div class="field-list">${fields.map(f => `
+          <div class="field-row">
+            <span class="field-name">${f.name}</span>
+            <span class="field-type">${f.snowflakeType}</span>
+            <span class="field-source">${f.workflows.join(', ')}</span>
+            ${f.conflict ? '<span class="conflict-badge">⚠ type conflict</span>' : ''}
+          </div>`).join('')}</div>
+        ${src.queries.length > 0 ? `<div style="margin-top:12px"><div class="section-label">Source Query (first occurrence)</div>
+          <div class="sql-preview" style="max-height:150px">${escapeHtml(src.queries[0].includes('|||') ? src.queries[0].split('|||').slice(1).join('|||').trim() : src.queries[0])}</div></div>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderTransforms() {
+  const container = document.getElementById('transforms-container');
+  const workflows = Object.values(state.workflows);
+  if (workflows.length === 0) { container.innerHTML = '<div class="empty-state"><div class="icon">⚙️</div><p>Upload Alteryx files to populate transformation map</p></div>'; return; }
+  container.innerHTML = workflows.map(wf => `
+    <div class="transform-card">
+      <div class="transform-header" onclick="toggleAccordion('tf-body-${btoa(wf.name).slice(0,8)}', this)">
+        <span class="toggle-icon">▶</span>
+        <span style="font-size:14px;font-weight:600;color:#004987;flex:1">${wf.name}</span>
+        <div style="display:flex;gap:6px">
+          <span class="stat-chip">🔗 ${wf.joins.length} joins</span>
+          <span class="stat-chip">⚙️ ${wf.formulas.length} formulas</span>
+          <span class="stat-chip">🔽 ${wf.filters.length} filters</span>
+          ${wf.macroRefs.length > 0 ? `<span class="stat-chip" style="color:#7C3AED">⚗️ ${wf.macroRefs.length} macros</span>` : ''}
+        </div>
+      </div>
+      <div class="transform-body" id="tf-body-${btoa(wf.name).slice(0,8)}">
+        ${wf.sources.length > 0 ? `<div class="section-label">Data Sources (${wf.sources.length})</div>
+          <div class="join-list">${wf.sources.map(s => `<div class="join-row"><span style="font-family:monospace;color:#36A594;font-weight:600">${s.primaryTable}</span><span style="color:#6B7280;margin-left:8px;font-size:11px">${s.fields.length} fields</span></div>`).join('')}</div>` : ''}
+        ${wf.joins.length > 0 ? `<div class="section-label">Joins (${wf.joins.length})</div>
+          <div class="join-list">${wf.joins.slice(0, 10).map(j => `<div class="join-row"><div class="join-keys"><span style="color:#004987">${j.leftKeys.join(', ') || '?'}</span><span class="join-arrow">⟷</span><span style="color:#36A594">${j.rightKeys.join(', ') || '?'}</span></div></div>`).join('')}
+          ${wf.joins.length > 10 ? `<div style="font-size:11px;color:#9CA3AF;padding:4px 8px">... and ${wf.joins.length - 10} more</div>` : ''}</div>` : ''}
+        ${wf.formulas.length > 0 ? `<div class="section-label">Calculated Fields (${wf.formulas.length})</div>
+          <div class="formula-list">${wf.formulas.slice(0, 10).map(f => `<div class="formula-row"><span class="formula-field">${f.field}</span><span class="formula-expr">${escapeHtml(f.expression)}</span><span style="color:#6B7280;font-size:10px;white-space:nowrap;margin-left:8px">→ ${translateAlteryxFormula(f.expression).substring(0, 60)}${f.expression.length > 60 ? '…' : ''}</span></div>`).join('')}
+          ${wf.formulas.length > 10 ? `<div style="font-size:11px;color:#9CA3AF;padding:4px 8px">... and ${wf.formulas.length - 10} more</div>` : ''}</div>` : ''}
+        ${wf.filters.length > 0 ? `<div class="section-label">Filters (${wf.filters.length})</div>
+          <div class="join-list">${wf.filters.map(f => `<div class="join-row" style="font-family:monospace;font-size:11px;color:#333">${escapeHtml(f.expression)}</div>`).join('')}</div>` : ''}
+        ${wf.macroRefs.length > 0 ? `<div class="section-label">Macro References</div>
+          <div class="join-list">${wf.macroRefs.map(m => `<div class="join-row"><span class="macro-tag">⚗️ ${m.macroName || m.macroFile || m.plugin}</span></div>`).join('')}</div>` : ''}
+      </div>
+    </div>`).join('');
+}
+
+function renderMetrics() {
+  const container = document.getElementById('metrics-container');
+  const workflows = Object.values(state.workflows).filter(w => w.aggregations.length > 0);
+  if (workflows.length === 0) { container.innerHTML = '<div class="empty-state"><div class="icon">📊</div><p>No aggregation tools found in uploaded workflows</p></div>'; return; }
+  container.innerHTML = workflows.map(wf => wf.aggregations.map((agg, idx) => `
+    <div class="transform-card">
+      <div class="transform-header" onclick="toggleAccordion('agg-body-${btoa(wf.name).slice(0,8)}-${idx}', this)">
+        <span class="toggle-icon">▶</span>
+        <span style="font-size:14px;font-weight:600;color:#004987;flex:1">${wf.name} — Aggregation ${idx + 1}</span>
+        <div style="display:flex;gap:6px"><span class="stat-chip">📐 ${agg.groupBy.length} dimensions</span><span class="stat-chip">📊 ${agg.metrics.length} metrics</span></div>
+      </div>
+      <div class="transform-body" id="agg-body-${btoa(wf.name).slice(0,8)}-${idx}">
+        ${agg.groupBy.length > 0 ? `<div class="section-label">Group By Dimensions</div><div class="join-list">${agg.groupBy.map(g => `<div class="join-row"><span style="font-family:monospace;color:#004987">${g}</span></div>`).join('')}</div>` : ''}
+        ${agg.metrics.length > 0 ? `<div class="section-label">Metrics</div><div class="formula-list">${agg.metrics.map(m => `<div class="formula-row"><span class="formula-field">${m.rename || m.field}</span><span style="color:#0074C8;font-family:monospace;width:120px;flex-shrink:0">${mapAggFunction(m.action)}()</span><span style="color:#6B7280;font-size:11px">${m.field}</span><span style="color:#9CA3AF;font-size:10px;margin-left:auto">→ ${getAggResultType(m.action)}</span></div>`).join('')}</div>` : ''}
+      </div>
+    </div>`).join('')).join('');
+}
+
+function renderExport() {
+  const sources = Object.values(state.catalog.sources);
+  const workflows = Object.values(state.workflows);
+  if (sources.length === 0 && workflows.length === 0) { document.getElementById('export-empty').style.display = 'block'; document.getElementById('export-content').style.display = 'none'; return; }
+  document.getElementById('export-empty').style.display = 'none';
+  document.getElementById('export-content').style.display = 'block';
+  document.getElementById('export-bronze-files').innerHTML = sources.map(s => `<div class="export-file">📄 <span>${s.snowflakeTable.toLowerCase()}.sql</span> — ${Object.keys(s.fields).length} fields, ${s.workflows.length} workflow${s.workflows.length > 1 ? 's' : ''}</div>`).join('');
+  document.getElementById('export-silver-files').innerHTML = workflows.map(w => `<div class="export-file">📄 <span>${sanitizeSnowflakeName(w.name).toLowerCase()}_silver.sql</span></div>`).join('');
+  const aggWorkflows = workflows.filter(w => w.aggregations.length > 0);
+  document.getElementById('export-gold-files').innerHTML = aggWorkflows.length > 0 ? aggWorkflows.map(w => `<div class="export-file">📄 <span>${sanitizeSnowflakeName(w.name).toLowerCase()}_gold.sql</span></div>`).join('') : '<div style="font-size:12px;color:#9CA3AF">No aggregations found in workflows</div>';
+}
+
+// =============================================================
+// EXPORT / DOWNLOAD
+// =============================================================
+function previewLayer(layer) {
+  const sql = layer === 'bronze' ? generateBronzeSQL() : layer === 'silver' ? generateSilverSQL() : generateGoldSQL();
+  document.getElementById('sql-preview-box').textContent = sql;
+}
+
+function downloadLayer(layer) {
+  const cfg = getConfig();
+  const sql = layer === 'bronze' ? generateBronzeSQL() : layer === 'silver' ? generateSilverSQL() : generateGoldSQL();
+  downloadFile(sql, `${cfg.clientName || 'client'}_${layer}.sql`);
+}
+
+async function downloadAllZip() {
+  if (typeof JSZip === 'undefined') { downloadLayer('bronze'); downloadLayer('silver'); downloadLayer('gold'); return; }
+  const cfg = getConfig();
+  const zip = new JSZip();
+  const folder = zip.folder(`${cfg.clientName || 'client'}_medallion`);
+  folder.folder('Bronze').file(`${cfg.clientName || 'client'}_bronze.sql`, generateBronzeSQL());
+  folder.folder('Silver').file(`${cfg.clientName || 'client'}_silver.sql`, generateSilverSQL());
+  folder.folder('Gold').file(`${cfg.clientName || 'client'}_gold.sql`, generateGoldSQL());
+  folder.file('session.json', JSON.stringify({ workflows: state.workflows, macros: state.macros, catalog: state.catalog, config: cfg }, null, 2));
+  const blob = await zip.generateAsync({ type: 'blob' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `${cfg.clientName || 'client'}_medallion_${new Date().toISOString().split('T')[0]}.zip`;
+  a.click(); URL.revokeObjectURL(url);
+}
+
+function copyAllSQL() {
+  navigator.clipboard.writeText([generateBronzeSQL(), generateSilverSQL(), generateGoldSQL()].join('\n\n')).then(() => alert('All SQL copied to clipboard!'));
+}
+
+function downloadFile(content, filename) {
+  const blob = new Blob([content], { type: 'text/sql' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = filename; a.click(); URL.revokeObjectURL(url);
+}
+
+// =============================================================
+// SESSION SAVE / LOAD
+// =============================================================
+function saveSession() {
+  downloadFile(JSON.stringify({ version: '1.0', savedAt: new Date().toISOString(), config: getConfig(), workflows: state.workflows, macros: state.macros }, null, 2), `alteryx_session_${new Date().toISOString().split('T')[0]}.json`);
+}
+
+function loadSessionFile() { document.getElementById('session-file-input').click(); }
+
+function loadSessionFromFile(event) {
+  const file = event.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const data = JSON.parse(e.target.result);
+      if (data.config) {
+        document.getElementById('cfg-client').value = data.config.clientName || '';
+        document.getElementById('cfg-database').value = data.config.database || 'CLIENT_DW';
+        document.getElementById('cfg-source').value = data.config.source || 'SAP';
+        document.getElementById('cfg-bronze').value = data.config.bronze || 'BRONZE';
+        document.getElementById('cfg-silver').value = data.config.silver || 'SILVER';
+        document.getElementById('cfg-gold').value = data.config.gold || 'GOLD';
+      }
+      if (data.workflows) Object.assign(state.workflows, data.workflows);
+      if (data.macros) Object.assign(state.macros, data.macros);
+      Object.entries({ ...data.workflows, ...data.macros }).forEach(([fname, parsed]) => addFileToList(fname, parsed));
+      consolidateSources(); updateAllUI();
+      alert(`Session loaded: ${Object.keys(data.workflows || {}).length} workflows, ${Object.keys(data.macros || {}).length} macros`);
+    } catch (err) { alert('Error loading session: ' + err.message); }
+  };
+  reader.readAsText(file); event.target.value = '';
+}
+
+function clearSession() {
+  if (!confirm('Clear all loaded files and reset the session?')) return;
+  state.workflows = {}; state.macros = {}; state.catalog = { sources: {}, conflicts: [] };
+  document.getElementById('file-list').innerHTML = '';
+  document.getElementById('upload-stats').style.display = 'none';
+  updateAllUI();
+}
+
+// =============================================================
+// UI HELPERS
+// =============================================================
+function showTab(tabName) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.getElementById(`tab-${tabName}`).classList.add('active');
+  document.getElementById(`panel-${tabName}`).classList.add('active');
+}
+
+function toggleAccordion(bodyId, headerEl) {
+  const body = document.getElementById(bodyId);
+  const icon = headerEl.querySelector('.toggle-icon');
+  if (!body) return;
+  const isOpen = body.classList.contains('open');
+  body.classList.toggle('open', !isOpen);
+  if (icon) icon.classList.toggle('open', !isOpen);
+}
+
+function expandAll(type) {
+  document.querySelectorAll(`.${type === 'source' ? 'source-table-body' : 'transform-body'}`).forEach(el => {
+    el.classList.add('open');
+    const icon = el.previousElementSibling?.querySelector('.toggle-icon');
+    if (icon) icon.classList.add('open');
+  });
+}
+
+function collapseAll(type) {
+  document.querySelectorAll(`.${type === 'source' ? 'source-table-body' : 'transform-body'}`).forEach(el => {
+    el.classList.remove('open');
+    const icon = el.previousElementSibling?.querySelector('.toggle-icon');
+    if (icon) icon.classList.remove('open');
+  });
+}
+
+function escapeHtml(str) {
+  if (!str) return '';
+  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// Drag and drop
+const dropZone = document.getElementById('drop-zone');
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('drag-over');
+  const files = Array.from(e.dataTransfer.files).filter(f => /\.(yxmd|yxmc|yxwz)$/i.test(f.name));
+  if (files.length > 0) processFiles(files);
+  else alert('Please drop .yxmd, .yxmc, or .yxwz files');
+});
+</script>
+</body>
+</html>

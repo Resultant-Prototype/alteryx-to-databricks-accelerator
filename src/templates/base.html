@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{PAGE_TITLE}}</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+{{STYLES}}
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div class="logo-wrap">
+    {{LOGO_SVG}}
+    <div class="logo-divider"></div>
+    <div>
+      <div class="logo-text">Alteryx <span>→</span> {{PLATFORM_NAME}} Mapper{{DELTA_BADGE}}</div>
+      <div class="logo-byline">{{LOGO_BYLINE}}</div>
+    </div>
+  </div>
+  <div class="config-row">
+    <div><label>Client</label><input type="text" id="cfg-client" placeholder="Client Name" value=""></div>
+    <div><label>{{NAMESPACE_LABEL}}</label><input type="text" id="{{NAMESPACE_FIELD}}" placeholder="{{NAMESPACE_PLACEHOLDER}}" value="{{NAMESPACE_DEFAULT}}"></div>
+    <div><label>Source System</label><input type="text" id="cfg-source" placeholder="e.g. SAP, ticketing, POS" value=""></div>
+    <div><label>Bronze</label><input type="text" id="cfg-bronze" placeholder="bronze" value="bronze" style="width:90px"></div>
+    <div><label>Silver</label><input type="text" id="cfg-silver" placeholder="silver" value="silver" style="width:90px"></div>
+    <div><label>Gold</label><input type="text" id="cfg-gold" placeholder="gold" value="gold" style="width:90px"></div>
+  </div>
+  <div class="header-actions">
+    <button class="btn btn-ghost btn-sm" onclick="saveSession()">💾 Save Session</button>
+    <button class="btn btn-ghost btn-sm" onclick="loadSessionFile()">📂 Load Session</button>
+    <button class="btn btn-danger btn-sm" onclick="clearSession()">🗑 Clear</button>
+    <input type="file" id="session-file-input" accept=".json" style="display:none" onchange="loadSessionFromFile(event)">
+  </div>
+</div>
+
+<!-- Tabs -->
+<div class="tabs">
+  <div class="tab active" onclick="showTab('upload')" id="tab-upload">📁 Upload &amp; Parse <span class="badge" id="badge-files">0</span></div>
+  <div class="tab" onclick="showTab('catalog')" id="tab-catalog">🥉 Source Catalog <span class="badge" id="badge-sources">0</span></div>
+  <div class="tab" onclick="showTab('transforms')" id="tab-transforms">🥈 Transformations <span class="badge" id="badge-transforms">0</span></div>
+  <div class="tab" onclick="showTab('metrics')" id="tab-metrics">🥇 Aggregations <span class="badge" id="badge-metrics">0</span></div>
+  <div class="tab" onclick="showTab('export')" id="tab-export">⬇️ Export SQL</div>
+</div>
+
+<div class="content">
+
+  <!-- UPLOAD PANEL -->
+  <div class="panel active" id="panel-upload">
+    <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+      <div class="icon">📂</div>
+      <h3>Drop Alteryx Files Here</h3>
+      <p>{{DROPZONE_SUBTEXT}}</p>
+      <div class="file-types">
+        <span class="file-type-tag">.yxmd — Workflow</span>
+        <span class="file-type-tag">.yxmc — Macro</span>
+        <span class="file-type-tag">.yxwz — App</span>
+      </div>
+    </div>
+    <input type="file" id="file-input" multiple accept=".yxmd,.yxmc,.yxwz" style="display:none" onchange="handleFiles(event)">
+    <div id="file-list" class="file-list"></div>
+    <div id="upload-stats" style="display:none; margin-top:20px;">
+      <div class="stats-grid">
+        <div class="stat-card"><div class="value" id="stat-workflows">0</div><div class="label">Workflows / Macros</div></div>
+        <div class="stat-card bronze"><div class="value" id="stat-sources">0</div><div class="label">Unique Source Tables</div></div>
+        <div class="stat-card"><div class="value" id="stat-joins">0</div><div class="label">Total Joins</div></div>
+        <div class="stat-card"><div class="value" id="stat-formulas">0</div><div class="label">Formula Fields</div></div>
+        <div class="stat-card gold"><div class="value" id="stat-aggs">0</div><div class="label">Aggregations</div></div>
+        <div class="stat-card macro"><div class="value" id="stat-macros">0</div><div class="label">Macro References</div></div>
+        <div class="stat-card conflict"><div class="value" id="stat-conflicts">0</div><div class="label">Field Conflicts</div></div>
+        <div class="stat-card"><div class="value" id="stat-merged">0</div><div class="label">Auto-Merged Tables</div></div>
+        <div class="stat-card quarantine"><div class="value" id="stat-quarantined">0</div><div class="label">Quarantined Sources</div></div>
+      </div>
+      <div id="quarantine-warning" class="quarantine-alert" style="display:none">⚠️ <strong>Sources quarantined:</strong> <span id="quarantine-list"></span></div>
+      <div id="macro-warning" class="macro-alert" style="display:none">⚗️ <strong>Macro files referenced but not loaded:</strong> <span id="macro-missing-list"></span></div>
+      <div id="conflict-warning" class="conflict-alert" style="display:none">⚠️ <strong>Field type conflicts detected.</strong> Review Source Catalog.</div>
+    </div>
+  </div>
+
+  <!-- SOURCE CATALOG PANEL -->
+  <div class="panel" id="panel-catalog">
+    <div class="section-header">
+      <div class="section-title">🥉 Bronze Source Catalog — Deduplicated Across All Workflows</div>
+      <div class="section-actions">
+        <button class="btn btn-secondary btn-sm" onclick="expandAll('source')">Expand All</button>
+        <button class="btn btn-secondary btn-sm" onclick="collapseAll('source')">Collapse All</button>
+      </div>
+    </div>
+    <div class="info-alert">{{CATALOG_ALERT_TEXT}}</div>
+    <div id="catalog-container"><div class="empty-state"><div class="icon">📂</div><p>Upload Alteryx files to populate the source catalog</p></div></div>
+  </div>
+
+  <!-- TRANSFORMATIONS PANEL -->
+  <div class="panel" id="panel-transforms">
+    <div class="section-header">
+      <div class="section-title">🥈 Transformation Map — Joins, Formulas &amp; Filters per Workflow</div>
+      <div class="section-actions">
+        <button class="btn btn-secondary btn-sm" onclick="expandAll('transform')">Expand All</button>
+        <button class="btn btn-secondary btn-sm" onclick="collapseAll('transform')">Collapse All</button>
+      </div>
+    </div>
+    <div class="info-alert">{{TRANSFORM_ALERT_TEXT}}</div>
+    <div id="transforms-container"><div class="empty-state"><div class="icon">⚙️</div><p>Upload Alteryx files to populate transformation map</p></div></div>
+  </div>
+
+  <!-- AGGREGATIONS PANEL -->
+  <div class="panel" id="panel-metrics">
+    <div class="section-header"><div class="section-title">🥇 Business Aggregations — Gold Layer Metrics</div></div>
+    <div class="info-alert">{{METRICS_ALERT_TEXT}}</div>
+    <div id="metrics-container"><div class="empty-state"><div class="icon">📊</div><p>Upload Alteryx files to populate aggregations</p></div></div>
+  </div>
+
+  <!-- EXPORT PANEL -->
+  <div class="panel" id="panel-export">
+    <div class="section-header"><div class="section-title">⬇️ {{EXPORT_TITLE}}</div></div>
+    <div id="export-empty" class="empty-state" style="display:none"><div class="icon">📂</div><p>Upload and parse Alteryx files first</p></div>
+    <div id="export-content">
+      <div id="export-quarantine-note" class="quarantine-alert" style="display:none"></div>
+      <div class="export-grid">
+        <div class="export-card">
+          <h3 style="color:#B45309">🥉 Bronze Layer</h3>
+          <p>{{BRONZE_DESC}}</p>
+          <div class="export-files" id="export-bronze-files"></div>
+          <button class="btn btn-warning btn-sm" onclick="downloadLayer('bronze')">⬇️ Download Bronze SQL</button>
+        </div>
+        <div class="export-card">
+          <h3 style="color:#6B7280">🥈 Silver Layer</h3>
+          <p>{{SILVER_DESC}}</p>
+          <div class="export-files" id="export-silver-files"></div>
+          <button class="btn btn-secondary btn-sm" onclick="downloadLayer('silver')">⬇️ Download Silver SQL</button>
+        </div>
+        <div class="export-card">
+          <h3 style="color:#36A594">🥇 Gold Layer</h3>
+          <p>{{GOLD_DESC}}</p>
+          <div class="export-files" id="export-gold-files"></div>
+          <button class="btn btn-success btn-sm" onclick="downloadLayer('gold')">⬇️ Download Gold SQL</button>
+        </div>
+        <div class="export-card" id="export-card-metricviews" style="display:none">
+          <h3 style="color:#7C3AED">🧭 Metric Views</h3>
+          <p>Unity Catalog metric views, one per Gold entity: certified KPI definitions (YAML) that Genie, AI/BI dashboards, and SQL all read the same way. Ratio KPIs such as per cap are written as ratio of sums.</p>
+          <div class="export-files" id="export-metricview-files"></div>
+          <button class="btn btn-secondary btn-sm" onclick="downloadLayer('metricviews')">⬇️ Download Metric Views</button>
+        </div>
+      </div>
+      <div style="display:flex;gap:12px;margin-bottom:24px;">
+        <button class="btn btn-primary" onclick="downloadAllZip()">📦 Download All as ZIP</button>
+        <button class="btn btn-secondary" onclick="copyAllSQL()">📋 Copy All SQL</button>
+      </div>
+      <div class="section-title" style="margin-bottom:12px;">Preview</div>
+      <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+        <button class="btn btn-secondary btn-sm" onclick="previewLayer('bronze')">🥉 Bronze</button>
+        <button class="btn btn-secondary btn-sm" onclick="previewLayer('silver')">🥈 Silver</button>
+        <button class="btn btn-secondary btn-sm" onclick="previewLayer('gold')">🥇 Gold</button>
+        <button class="btn btn-secondary btn-sm" id="preview-btn-metricviews" style="display:none" onclick="previewLayer('metricviews')">🧭 Metric Views</button>
+      </div>
+      <div class="sql-preview" id="sql-preview-box">-- Select a layer above to preview generated SQL</div>
+    </div>
+  </div>
+
+</div><!-- /.content -->
+
+<script>
+// Platform constant — injected by build.py
+const PLATFORM   = '{{PLATFORM_ID}}';
+const SQL_CONFIG = {{SQL_CONFIG_JSON}};
+</script>
+<script>
+{{JS_PARSER}}
+</script>
+<script>
+{{JS_QUARANTINE}}
+</script>
+<script>
+{{JS_GRAPH}}
+</script>
+<script>
+{{JS_MERGER}}
+</script>
+<script>
+{{JS_SQL_COMMON}}
+</script>
+<script>
+{{JS_SAP_GLOSSARY}}
+</script>
+<script>
+{{JS_SQL_GENERATOR}}
+</script>
+<script>
+{{JS_METRIC_VIEWS}}
+</script>
+<script>
+{{JS_APP}}
+</script>
+
+<footer class="site-footer">
+  <div class="footer-left">
+    <span>Built by <strong>Resultant</strong></span>
+    <span class="footer-divider">|</span>
+    <span>{{PARTNER_LABEL}}</span>
+    <span class="footer-divider">|</span>
+    <a href="https://resultant.com" target="_blank">resultant.com</a>
+    <span class="footer-divider">|</span>
+    <span style="font-weight:500;">bvinson&#64;resultant&#46;com</span>
+  </div>
+  <div class="footer-right">&copy; 2025 Resultant. All rights reserved. This tool is proprietary and confidential. Use is permitted solely by parties expressly authorized in writing by Resultant.</div>
+</footer>
+</body>
+</html>

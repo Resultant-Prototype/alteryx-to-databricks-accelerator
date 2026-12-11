@@ -1,0 +1,128 @@
+<?xml version="1.0"?>
+<AlteryxDocument yxmdVer="2024.1">
+  <Nodes>
+    <Node ToolID="1">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.DbFileInput.DbFileInput">
+        <Position x="54" y="54" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <Passwords />
+          <File OutputFileName="" FileFormat="23">odbc:DSN=TicketingDW|||SELECT account_id, season, plan_type, seats, plan_spend, renewal_status FROM ticketing.season_ticket_plans</File>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText>ticketing.season_ticket_plans</DefaultAnnotationText>
+        </Annotation>
+        <MetaInfo connection="Output">
+          <RecordInfo>
+            <Field name="account_id" size="255" type="V_WString" />
+            <Field name="season" size="2" type="Int16" />
+            <Field name="plan_type" size="255" type="V_WString" />
+            <Field name="seats" size="4" type="Int32" />
+            <Field name="plan_spend" size="8" type="Double" />
+            <Field name="renewal_status" size="255" type="V_WString" />
+          </RecordInfo>
+        </MetaInfo>
+      </Properties>
+    </Node>
+    <Node ToolID="2">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.DbFileInput.DbFileInput">
+        <Position x="54" y="162" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <Passwords />
+          <File OutputFileName="" FileFormat="23">odbc:DSN=CRM|||SELECT account_id, account_type, tenure_years, region FROM crm.accounts</File>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText>crm.accounts</DefaultAnnotationText>
+        </Annotation>
+        <MetaInfo connection="Output">
+          <RecordInfo>
+            <Field name="account_id" size="255" type="V_WString" />
+            <Field name="account_type" size="255" type="V_WString" />
+            <Field name="tenure_years" size="2" type="Int16" />
+            <Field name="region" size="255" type="V_WString" />
+          </RecordInfo>
+        </MetaInfo>
+      </Properties>
+    </Node>
+    <Node ToolID="3">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.Join.Join">
+        <Position x="198" y="102" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <JoinInfo connection="Left"><Field field="account_id" /></JoinInfo>
+          <JoinInfo connection="Right"><Field field="account_id" /></JoinInfo>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText>Join on account_id</DefaultAnnotationText>
+        </Annotation>
+      </Properties>
+    </Node>
+    <Node ToolID="4">
+      <GuiSettings Plugin="AlteryxSpatialPluginsGui.Summarize.Summarize">
+        <Position x="318" y="102" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <SummarizeFields>
+            <SummarizeField field="season" action="GroupBy" rename="season" />
+            <SummarizeField field="plan_type" action="GroupBy" rename="plan_type" />
+            <SummarizeField field="account_type" action="GroupBy" rename="account_type" />
+            <SummarizeField field="account_id" action="CountDistinct" rename="plan_accounts" />
+            <SummarizeField field="seats" action="Sum" rename="seats" />
+            <SummarizeField field="plan_spend" action="Sum" rename="plan_spend" />
+          </SummarizeFields>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText></DefaultAnnotationText>
+        </Annotation>
+      </Properties>
+    </Node>
+    <Node ToolID="5">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.DbFileOutput.DbFileOutput">
+        <Position x="438" y="102" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <File FileFormat="23">odbc:DSN=ReportingSQL|||dbo.rpt_sth_spend</File>
+          <Disable>False</Disable>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText>dbo.rpt_sth_spend</DefaultAnnotationText>
+        </Annotation>
+      </Properties>
+    </Node>
+  </Nodes>
+  <Connections>
+    <Connection>
+      <Origin ToolID="1" Connection="Output" />
+      <Destination ToolID="3" Connection="Left" />
+    </Connection>
+    <Connection>
+      <Origin ToolID="2" Connection="Output" />
+      <Destination ToolID="3" Connection="Right" />
+    </Connection>
+    <Connection>
+      <Origin ToolID="3" Connection="Join" />
+      <Destination ToolID="4" Connection="Input" />
+    </Connection>
+    <Connection>
+      <Origin ToolID="4" Connection="Output" />
+      <Destination ToolID="5" Connection="Input" />
+    </Connection>
+  </Connections>
+  <Properties>
+    <MetaInfo>
+      <Name />
+      <Description>Season ticket holder accounts, seats, and spend by season, plan type, and account type.</Description>
+    </MetaInfo>
+  </Properties>
+</AlteryxDocument>

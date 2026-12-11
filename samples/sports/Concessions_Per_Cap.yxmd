@@ -1,0 +1,149 @@
+<?xml version="1.0"?>
+<AlteryxDocument yxmdVer="2024.1">
+  <Nodes>
+    <Node ToolID="1">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.DbFileInput.DbFileInput">
+        <Position x="54" y="54" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <Passwords />
+          <File OutputFileName="" FileFormat="23">odbc:DSN=ConcessionsDW|||SELECT event_id, net_sales, transaction_count FROM concessions.event_sales</File>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText>concessions.event_sales</DefaultAnnotationText>
+        </Annotation>
+        <MetaInfo connection="Output">
+          <RecordInfo>
+            <Field name="event_id" size="255" type="V_WString" />
+            <Field name="net_sales" size="8" type="Double" />
+            <Field name="transaction_count" size="4" type="Int32" />
+          </RecordInfo>
+        </MetaInfo>
+      </Properties>
+    </Node>
+    <Node ToolID="2">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.DbFileInput.DbFileInput">
+        <Position x="54" y="162" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <Passwords />
+          <File OutputFileName="" FileFormat="23">odbc:DSN=TicketingDW|||SELECT event_id, event_date, season, opponent, game_type, day_of_week, promotion, scanned_attendance FROM ticketing.events</File>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText>ticketing.events</DefaultAnnotationText>
+        </Annotation>
+        <MetaInfo connection="Output">
+          <RecordInfo>
+            <Field name="event_id" size="255" type="V_WString" />
+            <Field name="event_date" size="10" type="Date" />
+            <Field name="season" size="2" type="Int16" />
+            <Field name="opponent" size="255" type="V_WString" />
+            <Field name="game_type" size="255" type="V_WString" />
+            <Field name="day_of_week" size="255" type="V_WString" />
+            <Field name="promotion" size="255" type="V_WString" />
+            <Field name="scanned_attendance" size="4" type="Int32" />
+          </RecordInfo>
+        </MetaInfo>
+      </Properties>
+    </Node>
+    <Node ToolID="3">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.Join.Join">
+        <Position x="198" y="102" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <JoinInfo connection="Left"><Field field="event_id" /></JoinInfo>
+          <JoinInfo connection="Right"><Field field="event_id" /></JoinInfo>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText>Join on event_id</DefaultAnnotationText>
+        </Annotation>
+      </Properties>
+    </Node>
+    <Node ToolID="4">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.Formula.Formula">
+        <Position x="318" y="102" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <FormulaFields>
+            <FormulaField field="per_cap" type="Double" size="8" expression="[net_sales] / [scanned_attendance]" />
+          </FormulaFields>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText>per_cap</DefaultAnnotationText>
+        </Annotation>
+      </Properties>
+    </Node>
+    <Node ToolID="5">
+      <GuiSettings Plugin="AlteryxSpatialPluginsGui.Summarize.Summarize">
+        <Position x="438" y="102" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <SummarizeFields>
+            <SummarizeField field="season" action="GroupBy" rename="season" />
+            <SummarizeField field="opponent" action="GroupBy" rename="opponent" />
+            <SummarizeField field="promotion" action="GroupBy" rename="promotion" />
+            <SummarizeField field="net_sales" action="Sum" rename="concession_sales" />
+            <SummarizeField field="scanned_attendance" action="Sum" rename="scanned_attendance" />
+            <SummarizeField field="per_cap" action="Avg" rename="per_cap" />
+          </SummarizeFields>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText></DefaultAnnotationText>
+        </Annotation>
+      </Properties>
+    </Node>
+    <Node ToolID="6">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.DbFileOutput.DbFileOutput">
+        <Position x="558" y="102" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <File FileFormat="23">odbc:DSN=ReportingSQL|||dbo.rpt_per_cap</File>
+          <Disable>False</Disable>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText>dbo.rpt_per_cap</DefaultAnnotationText>
+        </Annotation>
+      </Properties>
+    </Node>
+  </Nodes>
+  <Connections>
+    <Connection>
+      <Origin ToolID="1" Connection="Output" />
+      <Destination ToolID="3" Connection="Left" />
+    </Connection>
+    <Connection>
+      <Origin ToolID="2" Connection="Output" />
+      <Destination ToolID="3" Connection="Right" />
+    </Connection>
+    <Connection>
+      <Origin ToolID="3" Connection="Join" />
+      <Destination ToolID="4" Connection="Input" />
+    </Connection>
+    <Connection>
+      <Origin ToolID="4" Connection="Output" />
+      <Destination ToolID="5" Connection="Input" />
+    </Connection>
+    <Connection>
+      <Origin ToolID="5" Connection="Output" />
+      <Destination ToolID="6" Connection="Input" />
+    </Connection>
+  </Connections>
+  <Properties>
+    <MetaInfo>
+      <Name />
+      <Description>Concessions per cap (net sales per scanned fan) by season, opponent, and promotion.</Description>
+    </MetaInfo>
+  </Properties>
+</AlteryxDocument>

@@ -1,0 +1,196 @@
+<?xml version="1.0"?>
+<AlteryxDocument yxmdVer="2024.1">
+  <Nodes>
+    <Node ToolID="1">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.DbFileInput.DbFileInput">
+        <Position x="54" y="54" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <Passwords />
+          <File OutputFileName="" FileFormat="23">odbc:DSN=SAP_Replica|||SELECT VBELN, AUART, ERDAT, VKORG, KUNNR, WAERK FROM sap.VBAK</File>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText>sap.VBAK</DefaultAnnotationText>
+        </Annotation>
+        <MetaInfo connection="Output">
+          <RecordInfo>
+            <Field name="VBELN" size="255" type="V_WString" />
+            <Field name="AUART" size="255" type="V_WString" />
+            <Field name="ERDAT" size="10" type="Date" />
+            <Field name="VKORG" size="255" type="V_WString" />
+            <Field name="KUNNR" size="255" type="V_WString" />
+            <Field name="WAERK" size="255" type="V_WString" />
+          </RecordInfo>
+        </MetaInfo>
+      </Properties>
+    </Node>
+    <Node ToolID="2">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.DbFileInput.DbFileInput">
+        <Position x="54" y="162" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <Passwords />
+          <File OutputFileName="" FileFormat="23">odbc:DSN=SAP_Replica|||SELECT VBELN, POSNR, MATNR, WERKS, KWMENG, NETWR, ABGRU FROM sap.VBAP</File>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText>sap.VBAP</DefaultAnnotationText>
+        </Annotation>
+        <MetaInfo connection="Output">
+          <RecordInfo>
+            <Field name="VBELN" size="255" type="V_WString" />
+            <Field name="POSNR" size="255" type="V_WString" />
+            <Field name="MATNR" size="255" type="V_WString" />
+            <Field name="WERKS" size="255" type="V_WString" />
+            <Field name="KWMENG" size="8" type="Double" />
+            <Field name="NETWR" size="8" type="Double" />
+            <Field name="ABGRU" size="255" type="V_WString" />
+          </RecordInfo>
+        </MetaInfo>
+      </Properties>
+    </Node>
+    <Node ToolID="3">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.DbFileInput.DbFileInput">
+        <Position x="54" y="270" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <Passwords />
+          <File OutputFileName="" FileFormat="23">odbc:DSN=SAP_Replica|||SELECT KUNNR, NAME1, LAND1, REGIO FROM sap.KNA1</File>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText>sap.KNA1</DefaultAnnotationText>
+        </Annotation>
+        <MetaInfo connection="Output">
+          <RecordInfo>
+            <Field name="KUNNR" size="255" type="V_WString" />
+            <Field name="NAME1" size="255" type="V_WString" />
+            <Field name="LAND1" size="255" type="V_WString" />
+            <Field name="REGIO" size="255" type="V_WString" />
+          </RecordInfo>
+        </MetaInfo>
+      </Properties>
+    </Node>
+    <Node ToolID="4">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.Join.Join">
+        <Position x="198" y="102" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <JoinInfo connection="Left"><Field field="VBELN" /></JoinInfo>
+          <JoinInfo connection="Right"><Field field="VBELN" /></JoinInfo>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText>Join on VBELN</DefaultAnnotationText>
+        </Annotation>
+      </Properties>
+    </Node>
+    <Node ToolID="5">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.Join.Join">
+        <Position x="318" y="162" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <JoinInfo connection="Left"><Field field="KUNNR" /></JoinInfo>
+          <JoinInfo connection="Right"><Field field="KUNNR" /></JoinInfo>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText>Join on KUNNR</DefaultAnnotationText>
+        </Annotation>
+      </Properties>
+    </Node>
+    <Node ToolID="6">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.Filter.Filter">
+        <Position x="438" y="162" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <Mode>Custom</Mode>
+          <Expression>IsEmpty([ABGRU])</Expression>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText>IsEmpty([ABGRU])</DefaultAnnotationText>
+        </Annotation>
+      </Properties>
+    </Node>
+    <Node ToolID="7">
+      <GuiSettings Plugin="AlteryxSpatialPluginsGui.Summarize.Summarize">
+        <Position x="558" y="162" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <SummarizeFields>
+            <SummarizeField field="VKORG" action="GroupBy" rename="VKORG" />
+            <SummarizeField field="WERKS" action="GroupBy" rename="WERKS" />
+            <SummarizeField field="REGIO" action="GroupBy" rename="REGIO" />
+            <SummarizeField field="NETWR" action="Sum" rename="open_order_value" />
+            <SummarizeField field="KWMENG" action="Sum" rename="open_order_qty" />
+            <SummarizeField field="VBELN" action="CountDistinct" rename="open_orders" />
+          </SummarizeFields>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText></DefaultAnnotationText>
+        </Annotation>
+      </Properties>
+    </Node>
+    <Node ToolID="8">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.DbFileOutput.DbFileOutput">
+        <Position x="678" y="162" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <File FileFormat="23">odbc:DSN=ReportingSQL|||dbo.rpt_open_order_backlog</File>
+          <Disable>False</Disable>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText>dbo.rpt_open_order_backlog</DefaultAnnotationText>
+        </Annotation>
+      </Properties>
+    </Node>
+  </Nodes>
+  <Connections>
+    <Connection>
+      <Origin ToolID="1" Connection="Output" />
+      <Destination ToolID="4" Connection="Left" />
+    </Connection>
+    <Connection>
+      <Origin ToolID="2" Connection="Output" />
+      <Destination ToolID="4" Connection="Right" />
+    </Connection>
+    <Connection>
+      <Origin ToolID="4" Connection="Join" />
+      <Destination ToolID="5" Connection="Input" />
+    </Connection>
+    <Connection>
+      <Origin ToolID="3" Connection="Output" />
+      <Destination ToolID="5" Connection="Right" />
+    </Connection>
+    <Connection>
+      <Origin ToolID="5" Connection="Join" />
+      <Destination ToolID="6" Connection="Input" />
+    </Connection>
+    <Connection>
+      <Origin ToolID="6" Connection="Output" />
+      <Destination ToolID="7" Connection="Input" />
+    </Connection>
+    <Connection>
+      <Origin ToolID="7" Connection="Output" />
+      <Destination ToolID="8" Connection="Input" />
+    </Connection>
+  </Connections>
+  <Properties>
+    <MetaInfo>
+      <Name />
+      <Description>Open sales order backlog (not rejected) by sales org, plant, and customer region.</Description>
+    </MetaInfo>
+  </Properties>
+</AlteryxDocument>

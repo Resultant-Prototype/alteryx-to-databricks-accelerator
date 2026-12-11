@@ -1,0 +1,173 @@
+<?xml version="1.0"?>
+<AlteryxDocument yxmdVer="2024.1">
+  <Nodes>
+    <Node ToolID="1">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.DbFileInput.DbFileInput">
+        <Position x="54" y="54" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <Passwords />
+          <File OutputFileName="" FileFormat="23">odbc:DSN=TicketingDW|||SELECT ticket_id, event_id, account_id, section, price_code, ticket_type, sale_channel, ticket_price, scan_status FROM ticketing.ticket_sales</File>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText>ticketing.ticket_sales</DefaultAnnotationText>
+        </Annotation>
+        <MetaInfo connection="Output">
+          <RecordInfo>
+            <Field name="ticket_id" size="255" type="V_WString" />
+            <Field name="event_id" size="255" type="V_WString" />
+            <Field name="account_id" size="255" type="V_WString" />
+            <Field name="section" size="255" type="V_WString" />
+            <Field name="price_code" size="255" type="V_WString" />
+            <Field name="ticket_type" size="255" type="V_WString" />
+            <Field name="sale_channel" size="255" type="V_WString" />
+            <Field name="ticket_price" size="8" type="Double" />
+            <Field name="scan_status" size="255" type="V_WString" />
+          </RecordInfo>
+        </MetaInfo>
+      </Properties>
+    </Node>
+    <Node ToolID="2">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.DbFileInput.DbFileInput">
+        <Position x="54" y="162" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <Passwords />
+          <File OutputFileName="" FileFormat="23">odbc:DSN=TicketingDW|||SELECT event_id, event_date, season, opponent, game_type, day_of_week, promotion FROM ticketing.events</File>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText>ticketing.events</DefaultAnnotationText>
+        </Annotation>
+        <MetaInfo connection="Output">
+          <RecordInfo>
+            <Field name="event_id" size="255" type="V_WString" />
+            <Field name="event_date" size="10" type="Date" />
+            <Field name="season" size="2" type="Int16" />
+            <Field name="opponent" size="255" type="V_WString" />
+            <Field name="game_type" size="255" type="V_WString" />
+            <Field name="day_of_week" size="255" type="V_WString" />
+            <Field name="promotion" size="255" type="V_WString" />
+          </RecordInfo>
+        </MetaInfo>
+      </Properties>
+    </Node>
+    <Node ToolID="3">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.Join.Join">
+        <Position x="198" y="102" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <JoinInfo connection="Left"><Field field="event_id" /></JoinInfo>
+          <JoinInfo connection="Right"><Field field="event_id" /></JoinInfo>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText>Join on event_id</DefaultAnnotationText>
+        </Annotation>
+      </Properties>
+    </Node>
+    <Node ToolID="4">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.Filter.Filter">
+        <Position x="318" y="102" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <Mode>Custom</Mode>
+          <Expression>[game_type] = "Regular Season"</Expression>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText>[game_type] = "Regular Season"</DefaultAnnotationText>
+        </Annotation>
+      </Properties>
+    </Node>
+    <Node ToolID="5">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.Formula.Formula">
+        <Position x="438" y="102" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <FormulaFields>
+            <FormulaField field="is_scanned" type="Int32" size="4" expression='IIF([scan_status] = "Scanned", 1, 0)' />
+          </FormulaFields>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText>is_scanned</DefaultAnnotationText>
+        </Annotation>
+      </Properties>
+    </Node>
+    <Node ToolID="6">
+      <GuiSettings Plugin="AlteryxSpatialPluginsGui.Summarize.Summarize">
+        <Position x="558" y="102" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <SummarizeFields>
+            <SummarizeField field="event_date" action="GroupBy" rename="event_date" />
+            <SummarizeField field="opponent" action="GroupBy" rename="opponent" />
+            <SummarizeField field="ticket_type" action="GroupBy" rename="ticket_type" />
+            <SummarizeField field="ticket_id" action="Count" rename="tickets_sold" />
+            <SummarizeField field="is_scanned" action="Sum" rename="scanned_attendance" />
+            <SummarizeField field="ticket_price" action="Sum" rename="ticket_revenue" />
+          </SummarizeFields>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText></DefaultAnnotationText>
+        </Annotation>
+      </Properties>
+    </Node>
+    <Node ToolID="7">
+      <GuiSettings Plugin="AlteryxBasePluginsGui.DbFileOutput.DbFileOutput">
+        <Position x="678" y="102" />
+      </GuiSettings>
+      <Properties>
+        <Configuration>
+          <File FileFormat="23">odbc:DSN=ReportingSQL|||dbo.rpt_attendance_by_game</File>
+          <Disable>False</Disable>
+        </Configuration>
+        <Annotation DisplayMode="0">
+          <Name />
+          <DefaultAnnotationText>dbo.rpt_attendance_by_game</DefaultAnnotationText>
+        </Annotation>
+      </Properties>
+    </Node>
+  </Nodes>
+  <Connections>
+    <Connection>
+      <Origin ToolID="1" Connection="Output" />
+      <Destination ToolID="3" Connection="Left" />
+    </Connection>
+    <Connection>
+      <Origin ToolID="2" Connection="Output" />
+      <Destination ToolID="3" Connection="Right" />
+    </Connection>
+    <Connection>
+      <Origin ToolID="3" Connection="Join" />
+      <Destination ToolID="4" Connection="Input" />
+    </Connection>
+    <Connection>
+      <Origin ToolID="4" Connection="Output" />
+      <Destination ToolID="5" Connection="Input" />
+    </Connection>
+    <Connection>
+      <Origin ToolID="5" Connection="Output" />
+      <Destination ToolID="6" Connection="Input" />
+    </Connection>
+    <Connection>
+      <Origin ToolID="6" Connection="Output" />
+      <Destination ToolID="7" Connection="Input" />
+    </Connection>
+  </Connections>
+  <Properties>
+    <MetaInfo>
+      <Name />
+      <Description>Ticketed vs. scanned attendance by game and ticket type. Feeds the attendance dashboard.</Description>
+    </MetaInfo>
+  </Properties>
+</AlteryxDocument>
