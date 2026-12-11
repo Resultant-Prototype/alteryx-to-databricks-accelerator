@@ -191,7 +191,9 @@ function generateSilverSQL(state, cfg, sql) {
   });
 
   silverFormulas.forEach(f => {
-      lines.push(`    ${translateAlteryxFormula(f.expression, sql)} AS ${quoteField(f.field, sql)},  -- formula`);
+      const expr = translateAlteryxFormula(f.expression, sql, { stringResult: /string/i.test(f.type || '') });
+      const note = f.multiRow ? '  -- REVIEW: Multi-Row Formula (references other rows); rewrite with LAG/LEAD' : '  -- formula';
+      lines.push(`    ${expr} AS ${quoteField(f.field, sql)},${note}`);
   });
 
   // Qualify each column with the alias of the first joined source that carries it,

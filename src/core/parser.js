@@ -19,12 +19,14 @@ function xmlAll(el, tag) {
 // connections[] preserved for Phase 1.5 — DO NOT REMOVE
 function parseAlteryxFile(xmlString, filename) {
   const parser = new DOMParser();
-  const doc = parser.parseFromString(xmlString, 'text/xml');
+  // Older Alteryx versions save with a UTF-8 byte order mark, which some XML parsers reject
+  const doc = parser.parseFromString(String(xmlString).replace(/^\uFEFF/, ''), 'text/xml');
   const isMacro = filename.toLowerCase().endsWith('.yxmc');
   const result = {
     filename, name: filename.replace(/\.(yxmd|yxmc|yxwz)$/i, ''), isMacro,
     sources: [], joins: [], formulas: [], aggregations: [], filters: [],
     selects: [], unions: [], macroRefs: [],
+    reviewItems: [],  // tools not converted to SQL, each with a reason (see quarantine.js)
     connections: [],  // DO NOT REMOVE — used by Phase 1.5 graph traversal
     error: null
   };
@@ -66,11 +68,48 @@ function parseAlteryxFile(xmlString, filename) {
       const sel = parseSelect(node, toolId); if (sel) result.selects.push(sel);
     } else if (plugin.includes('Union')) {
       result.unions.push({ toolId });
-    } else if (isMacroPlugin(plugin)) {
-      const macroRef = parseMacroRef(node, toolId); if (macroRef) result.macroRefs.push(macroRef);
+    } else if (!plugin) {
+      // Macro calls carry no Plugin attribute; the macro file is on EngineSettings
+      const engine    = xmlFirst(node, 'EngineSettings');
+      const macroFile = engine ? (engine.getAttribute('Macro') || '') : '';
+      if (macroFile) {
+        const macroName = macroFile.split(/[/\\]/).pop().replace(/\.yxmc$/i, '');
+        result.macroRefs.push({ toolId, macroFile, macroName, plugin: '' });
+        addReviewItem(result, node, toolId, { impact: 'review', label: 'Macro call',
+          action: 'Load the macro file too, or rebuild its logic as a SQL view or function.', detail: `Macro: ${macroName}.` });
+      }
+    } else {
+      const rule = classifyUnconvertedTool(plugin);
+      if (!rule.known && isMacroPlugin(plugin)) {
+        const macroRef = parseMacroRef(node, toolId); if (macroRef) result.macroRefs.push(macroRef);
+      }
+      addReviewItem(result, node, toolId, rule);
+    }
+
+    // Converted, but only partly: flag for review
+    if (plugin.includes('MultiRowFormula')) {
+      result.formulas.forEach(f => { if (f.toolId === toolId) f.multiRow = true; });
+      addReviewItem(result, node, toolId, classifyUnconvertedTool(plugin));
+    } else if (plugin.includes('JoinMultiple')) {
+      addReviewItem(result, node, toolId, classifyUnconvertedTool(plugin));
     }
   });
   return result;
+}
+
+// Record a tool the parser did not (fully) convert. Settings XML is kept for
+// review and manual items so a person or the LLM assist can finish the job.
+function addReviewItem(result, node, toolId, rule) {
+  const item = { toolId, impact: rule.impact, label: rule.label, action: rule.action };
+  if (rule.detail) item.detail = rule.detail;
+  if (rule.impact !== 'skip' && typeof XMLSerializer !== 'undefined') {
+    const config = xmlFirst(node, 'Configuration');
+    if (config) {
+      const xml = new XMLSerializer().serializeToString(config);
+      item.config = xml.length > 1500 ? xml.slice(0, 1500) + ' ...(truncated)' : xml;
+    }
+  }
+  result.reviewItems.push(item);
 }
 
 function isMacroPlugin(plugin) {
@@ -82,9 +121,10 @@ function isMacroPlugin(plugin) {
 // Returns { tableName, serverPrefix } or null if not a SAP connector.
 function parseSapConnectorConfig(config) {
   const kvPairs = {};
-  xmlAll(config, 'KeyValueOfstringstring').forEach(kv => {
-    const keyEls = kv.getElementsByTagName('Key');
-    const valEls = kv.getElementsByTagName('Value');
+  // Newer ACSV2 configs prefix these tags (a:KeyValueOfstringstring), so match on local name.
+  Array.from(config.getElementsByTagNameNS('*', 'KeyValueOfstringstring')).forEach(kv => {
+    const keyEls = kv.getElementsByTagNameNS('*', 'Key');
+    const valEls = kv.getElementsByTagNameNS('*', 'Value');
     if (keyEls.length > 0 && valEls.length > 0) {
       kvPairs[keyEls[0].textContent] = valEls[0].textContent || '';
     }

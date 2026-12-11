@@ -68,6 +68,7 @@ function addFileToList(filename, parsed) {
         <span class="stat-chip">⚙️ ${parsed.formulas.length} formulas</span>
         <span class="stat-chip">📊 ${parsed.aggregations.length} aggs</span>
         ${parsed.macroRefs.length > 0 ? `<span class="stat-chip" style="color:#7C3AED">⚗️ ${parsed.macroRefs.length} macro refs</span>` : ''}
+        ${openReviewCount(parsed) > 0 ? `<span class="stat-chip" style="color:#92400E;background:#FFFBEB;border-color:#FCD34D">🔎 ${openReviewCount(parsed)} to review</span>` : ''}
       </div>` : ''}
     </div>
     <button class="btn btn-danger btn-sm btn-icon" onclick="removeFile('${filename}')" title="Remove">✕</button>`;
@@ -253,6 +254,8 @@ function renderExport() {
     ? aggWfs.map(w => `<div class="export-file">📄 <span>${sanitizeId(w.name)}_gold.sql</span></div>`).join('')
     : '<div style="font-size:12px;color:#9CA3AF">No aggregations found in workflows</div>';
 
+  renderReviewList();
+
   const mvCard = document.getElementById('export-card-metricviews');
   const mvBtn  = document.getElementById('preview-btn-metricviews');
   if (mvCard) mvCard.style.display = SQL_CONFIG.metricViews ? '' : 'none';
@@ -262,6 +265,47 @@ function renderExport() {
       ? aggWfs.flatMap(w => consolidateGoldAggregations(w).map(g => `<div class="export-file">🧭 <span>${metricViewName(g.goldName)}</span></div>`)).join('')
       : '<div style="font-size:12px;color:#9CA3AF">No aggregations found in workflows</div>';
   }
+}
+
+function openReviewCount(parsed) {
+  return (parsed.reviewItems || []).filter(i => i.impact !== 'skip').length;
+}
+
+function escapeHtml(t) {
+  return String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+// Export tab: every tool that was not converted, grouped, with what to do about it
+function renderReviewList() {
+  const card  = document.getElementById('export-review');
+  const items = collectReviewItems(state);
+  if (!card) return;
+  if (items.length === 0) { card.style.display = 'none'; return; }
+  card.style.display = '';
+  const nReview = items.filter(i => i.impact === 'review').length;
+  const nManual = items.filter(i => i.impact === 'manual').length;
+  const nSkip   = items.length - nReview - nManual;
+  document.getElementById('export-review-summary').innerHTML =
+    `Everything else was converted to SQL by fixed rules, in this browser, with nothing sent anywhere. ` +
+    `<strong>${nReview}</strong> tool${nReview === 1 ? '' : 's'} change results and need a finish, ` +
+    `<strong>${nManual}</strong> have no SQL equivalent, and ${nSkip} were skipped on purpose. ` +
+    `Formulas with a function that has no fixed rule carry a <code>REVIEW:</code> comment in the SQL.`;
+  const labels = { review: 'Changes results', manual: 'No SQL equivalent', skip: 'Safe to skip' };
+  document.getElementById('export-review-table').innerHTML =
+    '<tr><th>Tool</th><th>Impact</th><th>Count</th><th>What to do</th><th>Workflows</th></tr>' +
+    summarizeReviewItems(items).map(g => `<tr class="impact-${g.impact}">
+      <td><strong>${escapeHtml(g.label)}</strong></td>
+      <td><span class="impact-pill ${g.impact}">${labels[g.impact]}</span></td>
+      <td>${g.count}</td>
+      <td>${escapeHtml(g.action)}</td>
+      <td>${g.workflows.map(escapeHtml).join(', ')}</td></tr>`).join('');
+}
+
+function downloadReview() {
+  const cfg = getConfig();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([reviewMarkdown(state, cfg)], { type: 'text/markdown' }));
+  a.download = `${cfg.clientName || 'client'}_REVIEW.md`; a.click();
 }
 
 // =============================================================
@@ -301,6 +345,7 @@ async function downloadAllZip() {
   folder.folder('Silver').file(`${cfg.clientName}_silver.sql`, generateSilverSQL(state, cfg, SQL_CONFIG));
   folder.folder('Gold').file(`${cfg.clientName}_gold.sql`,   generateGoldSQL(state, cfg, SQL_CONFIG));
   if (SQL_CONFIG.metricViews) folder.folder('MetricViews').file(`${cfg.clientName}_metric_views.sql`, generateMetricViewSQL(state, cfg, SQL_CONFIG));
+  folder.file('REVIEW.md', reviewMarkdown(state, cfg));
   folder.file('session.json', JSON.stringify({ workflows: state.workflows, macros: state.macros, catalog: state.catalog, config: cfg }, null, 2));
   const blob = await zip.generateAsync({ type: 'blob' });
   const a = document.createElement('a');

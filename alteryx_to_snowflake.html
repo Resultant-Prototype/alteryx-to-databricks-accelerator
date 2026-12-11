@@ -183,6 +183,16 @@ body {
 .site-footer .footer-divider { color: rgba(255,255,255,0.2); }
 .site-footer .footer-right { font-size: 11px; color: rgba(255,255,255,0.3); }
 
+/* Review list on the Export tab */
+.review-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+.review-table th { text-align: left; color: #6B7280; font-weight: 600; padding: 4px 8px; border-bottom: 1px solid #E5E7EB; }
+.review-table td { padding: 5px 8px; border-bottom: 1px solid #F3F4F6; vertical-align: top; }
+.review-table tr.impact-skip td { color: #9CA3AF; }
+.impact-pill { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.impact-pill.review { background: #FEF3C7; color: #92400E; }
+.impact-pill.manual { background: #EDE9FE; color: #5B21B6; }
+.impact-pill.skip   { background: #F3F4F6; color: #6B7280; }
+
 </style>
 </head>
 <body>
@@ -295,6 +305,12 @@ body {
     <div id="export-empty" class="empty-state" style="display:none"><div class="icon">📂</div><p>Upload and parse Alteryx files first</p></div>
     <div id="export-content">
       <div id="export-quarantine-note" class="quarantine-alert" style="display:none"></div>
+      <div id="export-review" class="export-card" style="display:none;margin-bottom:20px">
+        <h3 style="color:#B45309">🔎 Review list</h3>
+        <p id="export-review-summary"></p>
+        <table class="review-table" id="export-review-table"></table>
+        <button class="btn btn-secondary btn-sm" onclick="downloadReview()" style="margin-top:10px">⬇️ Download Review List (REVIEW.md)</button>
+      </div>
       <div class="export-grid">
         <div class="export-card">
           <h3 style="color:#B45309">🥉 Bronze Layer</h3>
@@ -452,12 +468,14 @@ function xmlAll(el, tag) {
 // connections[] preserved for Phase 1.5 — DO NOT REMOVE
 function parseAlteryxFile(xmlString, filename) {
   const parser = new DOMParser();
-  const doc = parser.parseFromString(xmlString, 'text/xml');
+  // Older Alteryx versions save with a UTF-8 byte order mark, which some XML parsers reject
+  const doc = parser.parseFromString(String(xmlString).replace(/^\uFEFF/, ''), 'text/xml');
   const isMacro = filename.toLowerCase().endsWith('.yxmc');
   const result = {
     filename, name: filename.replace(/\.(yxmd|yxmc|yxwz)$/i, ''), isMacro,
     sources: [], joins: [], formulas: [], aggregations: [], filters: [],
     selects: [], unions: [], macroRefs: [],
+    reviewItems: [],  // tools not converted to SQL, each with a reason (see quarantine.js)
     connections: [],  // DO NOT REMOVE — used by Phase 1.5 graph traversal
     error: null
   };
@@ -499,11 +517,48 @@ function parseAlteryxFile(xmlString, filename) {
       const sel = parseSelect(node, toolId); if (sel) result.selects.push(sel);
     } else if (plugin.includes('Union')) {
       result.unions.push({ toolId });
-    } else if (isMacroPlugin(plugin)) {
-      const macroRef = parseMacroRef(node, toolId); if (macroRef) result.macroRefs.push(macroRef);
+    } else if (!plugin) {
+      // Macro calls carry no Plugin attribute; the macro file is on EngineSettings
+      const engine    = xmlFirst(node, 'EngineSettings');
+      const macroFile = engine ? (engine.getAttribute('Macro') || '') : '';
+      if (macroFile) {
+        const macroName = macroFile.split(/[/\\]/).pop().replace(/\.yxmc$/i, '');
+        result.macroRefs.push({ toolId, macroFile, macroName, plugin: '' });
+        addReviewItem(result, node, toolId, { impact: 'review', label: 'Macro call',
+          action: 'Load the macro file too, or rebuild its logic as a SQL view or function.', detail: `Macro: ${macroName}.` });
+      }
+    } else {
+      const rule = classifyUnconvertedTool(plugin);
+      if (!rule.known && isMacroPlugin(plugin)) {
+        const macroRef = parseMacroRef(node, toolId); if (macroRef) result.macroRefs.push(macroRef);
+      }
+      addReviewItem(result, node, toolId, rule);
+    }
+
+    // Converted, but only partly: flag for review
+    if (plugin.includes('MultiRowFormula')) {
+      result.formulas.forEach(f => { if (f.toolId === toolId) f.multiRow = true; });
+      addReviewItem(result, node, toolId, classifyUnconvertedTool(plugin));
+    } else if (plugin.includes('JoinMultiple')) {
+      addReviewItem(result, node, toolId, classifyUnconvertedTool(plugin));
     }
   });
   return result;
+}
+
+// Record a tool the parser did not (fully) convert. Settings XML is kept for
+// review and manual items so a person or the LLM assist can finish the job.
+function addReviewItem(result, node, toolId, rule) {
+  const item = { toolId, impact: rule.impact, label: rule.label, action: rule.action };
+  if (rule.detail) item.detail = rule.detail;
+  if (rule.impact !== 'skip' && typeof XMLSerializer !== 'undefined') {
+    const config = xmlFirst(node, 'Configuration');
+    if (config) {
+      const xml = new XMLSerializer().serializeToString(config);
+      item.config = xml.length > 1500 ? xml.slice(0, 1500) + ' ...(truncated)' : xml;
+    }
+  }
+  result.reviewItems.push(item);
 }
 
 function isMacroPlugin(plugin) {
@@ -515,9 +570,10 @@ function isMacroPlugin(plugin) {
 // Returns { tableName, serverPrefix } or null if not a SAP connector.
 function parseSapConnectorConfig(config) {
   const kvPairs = {};
-  xmlAll(config, 'KeyValueOfstringstring').forEach(kv => {
-    const keyEls = kv.getElementsByTagName('Key');
-    const valEls = kv.getElementsByTagName('Value');
+  // Newer ACSV2 configs prefix these tags (a:KeyValueOfstringstring), so match on local name.
+  Array.from(config.getElementsByTagNameNS('*', 'KeyValueOfstringstring')).forEach(kv => {
+    const keyEls = kv.getElementsByTagNameNS('*', 'Key');
+    const valEls = kv.getElementsByTagNameNS('*', 'Value');
     if (keyEls.length > 0 && valEls.length > 0) {
       kvPairs[keyEls[0].textContent] = valEls[0].textContent || '';
     }
@@ -709,6 +765,116 @@ function classifySource(src) {
     return { type: 'quarantine', reason: 'No SQL query or table reference found — source may be a flat file or unsupported connector.' };
   }
   return { type: 'sql', reason: '' };
+}
+
+// =============================================================
+// REVIEW LIST — Alteryx tools the page does not convert to SQL
+// Every tool in a workflow ends up in exactly one place: converted
+// (sources, joins, formulas, filters, selects, unions, summarizes) or
+// on this list with a reason. Nothing is dropped without a note.
+//
+// impact: 'review' = changes results; finish by hand or with the LLM assist
+//         'manual' = no SQL equivalent (APIs, scripts, email, app prompts)
+//         'skip'   = no effect on the target tables
+// =============================================================
+const TOOL_REVIEW_RULES = [
+  // pattern on the Plugin attribute, impact, label, what to do
+  [/MultiRowFormula/,       'review', 'Multi-Row Formula', 'Reads values from other rows. Rewrite with LAG/LEAD window functions.'],
+  [/MultiFieldFormula/,     'review', 'Multi-Field Formula', 'Applies one expression to many columns. Check the generated column list.'],
+  [/CrossTab/,              'review', 'Cross Tab', 'Pivot. Rewrite with PIVOT or SUM(CASE WHEN ...).'],
+  [/Transpose/,             'review', 'Transpose', 'Unpivot. Rewrite with UNPIVOT or stack().'],
+  [/\.Unique\./,            'review', 'Unique', 'Dedupe. Rewrite with QUALIFY ROW_NUMBER() OVER (PARTITION BY ...) = 1.'],
+  [/JoinMultiple/,          'review', 'Join Multiple', 'Multi-way join on record position or keys. Check the join keys in Silver.'],
+  [/AppendFields/,          'review', 'Append Fields', 'Cartesian append. Rewrite as CROSS JOIN.'],
+  [/GenerateRows/,          'review', 'Generate Rows', 'Row generator. Rewrite with sequence() and explode(), or a date dimension.'],
+  [/\.DateTime\./,          'review', 'DateTime', 'Converts a string to a date in a new column. Add TO_DATE/TO_TIMESTAMP with the right format.'],
+  [/RecordID/,              'review', 'Record ID', 'Row number. Rewrite with ROW_NUMBER() OVER (ORDER BY ...).'],
+  [/TextInput/,             'review', 'Text Input', 'Static lookup data typed into the workflow. Load it as a seed table.'],
+  [/RegEx/,                 'review', 'RegEx', 'Regex parse or replace. Rewrite with REGEXP_EXTRACT / REGEXP_REPLACE.'],
+  [/TextToColumns/,         'review', 'Text to Columns', 'Split a column. Rewrite with SPLIT() or explode().'],
+  [/\.Sample\./,            'review', 'Sample', 'First/last N rows or every Nth row. Rewrite with ROW_NUMBER() and a filter.'],
+  [/Tile/,                  'review', 'Tile', 'Buckets rows. Rewrite with NTILE() or CASE ranges.'],
+  [/FindReplace/,           'review', 'Find Replace', 'Lookup-based replace. Rewrite as a join to the lookup table.'],
+  [/Dynamic(Rename|Select|Replace|Input)/, 'review', 'Dynamic tool', 'Column names or inputs decided at run time. Needs a person to pin down the final columns.'],
+  [/FuzzyMatch|MakeGroup/,  'review', 'Fuzzy Match', 'Fuzzy matching. Rewrite with a similarity function or an ML matching step.'],
+  [/XMLParse|JSONParse/,    'review', 'Parse (JSON/XML)', 'Parse nested text. Rewrite with from_json / xpath functions.'],
+  [/Download|RunCommand|JupyterCode|Python|\.R\.|RTool/, 'manual', 'API or script', 'Calls an API or runs code. Move to a Lakeflow job, notebook, or connector; no SQL equivalent.'],
+  [/Email|ComposerTable|Render|Report|Layout/, 'manual', 'Report or email', 'Formatted report or email. Rebuild in AI/BI dashboards or a job notification.'],
+  [/Questions\.|\.Action\.|\.Condition\.|ControlParam|MacroInput|MacroOutput|\.Detour/, 'manual', 'App or macro interface', 'User prompts and macro plumbing. Becomes job parameters or SQL variables.'],
+  [/Spatial|Geocod|CASS|TradeArea|Distance|CreatePoints/, 'manual', 'Spatial or address tool', 'Spatial and address tools. Use Databricks spatial SQL (ST_ functions) or a partner service.'],
+  [/Predictive|Regression|Score|Forest|Boost|Cluster/, 'manual', 'Predictive tool', 'Model training or scoring. Move to MLflow and a model serving endpoint.'],
+  [/Tableau|PowerBI|Publish/,                      'skip', 'BI publish', 'Reporting output. Point the BI tool at the Gold tables.'],
+  [/DbFileOutput|OutputData|Output/,               'skip', 'Output', 'Replaced by the Bronze/Silver/Gold target tables.'],
+  [/SAPLogon/,                                     'skip', 'SAP logon', 'Connection setup for SAP inputs. Handled by the source connection.'],
+  [/Browse|ToolContainer|TextBox|Comment|BlockUntilDone|AutoField|\.Sort\.|Message|Test/, 'skip', 'No effect on tables', 'Viewer, layout, ordering, or type tidy-up. Nothing to migrate.'],
+];
+
+function classifyUnconvertedTool(plugin) {
+  for (const [re, impact, label, action] of TOOL_REVIEW_RULES) {
+    if (re.test(plugin)) return { impact, label, action, known: true };
+  }
+  const short = plugin.split('.').filter(Boolean).slice(-2, -1)[0] || plugin;
+  return { impact: 'review', label: short || 'Unknown tool', action: 'Not recognized. Check what it does before relying on the SQL.', known: false };
+}
+
+// One flat list across all loaded workflows and macros
+function collectReviewItems(state) {
+  const items = [];
+  [...Object.values(state.workflows || {}), ...Object.values(state.macros || {})].forEach(wf => {
+    (wf.reviewItems || []).forEach(it => items.push({ ...it, workflow: wf.name }));
+  });
+  return items;
+}
+
+// Grouped by tool for the Export tab: [{ label, impact, action, count, workflows[] }]
+function summarizeReviewItems(items) {
+  const groups = {};
+  items.forEach(it => {
+    const g = groups[it.label] || (groups[it.label] = { label: it.label, impact: it.impact, action: it.action, count: 0, workflows: new Set() });
+    g.count++; g.workflows.add(it.workflow);
+  });
+  const order = { review: 0, manual: 1, skip: 2 };
+  return Object.values(groups)
+    .map(g => ({ ...g, workflows: [...g.workflows] }))
+    .sort((a, b) => order[a.impact] - order[b.impact] || b.count - a.count);
+}
+
+// REVIEW.md for the ZIP. Written for a person, and laid out so it can be handed
+// to an LLM along with the SQL to finish the open items.
+function reviewMarkdown(state, cfg) {
+  const items = collectReviewItems(state);
+  const open  = items.filter(i => i.impact !== 'skip');
+  const label = { review: 'Changes results', manual: 'No SQL equivalent', skip: 'Safe to skip' };
+  const out = [];
+  out.push(`# Migration review list: ${cfg.clientName || 'client'}`);
+  out.push('');
+  out.push(`Generated ${new Date().toISOString().split('T')[0]} by the Alteryx migration accelerator. Everything not listed here was converted to SQL by fixed rules.`);
+  out.push('');
+  out.push(`- Open items: ${open.length} (${items.filter(i => i.impact === 'review').length} change results, ${items.filter(i => i.impact === 'manual').length} have no SQL equivalent)`);
+  out.push(`- Skipped on purpose: ${items.length - open.length}`);
+  out.push('- Also search the SQL for "REVIEW:" comments: formulas with a function that has no fixed rule.');
+  out.push('');
+  out.push('Tool settings below come straight from the workflow files and can include connection strings, file paths, or API keys. Check them before sharing this file.');
+  out.push('');
+  out.push('## Summary');
+  out.push('');
+  out.push('| Tool | Impact | Count | What to do |');
+  out.push('|---|---|---|---|');
+  summarizeReviewItems(items).forEach(g => out.push(`| ${g.label} | ${label[g.impact]} | ${g.count} | ${g.action} |`));
+  out.push('');
+  out.push('## Open items by workflow');
+  const byWf = {};
+  open.forEach(i => (byWf[i.workflow] = byWf[i.workflow] || []).push(i));
+  Object.entries(byWf).forEach(([wf, list]) => {
+    out.push('');
+    out.push(`### ${wf}`);
+    list.forEach(i => {
+      out.push('');
+      out.push(`- **Tool ${i.toolId}: ${i.label}** (${label[i.impact]}). ${i.action}${i.detail ? ` ${i.detail}` : ''}`);
+      if (i.config) { out.push(''); out.push('  ```xml'); out.push('  ' + i.config.replace(/\n/g, '\n  ')); out.push('  ```'); }
+    });
+  });
+  return out.join('\n') + '\n';
 }
 
 </script>
@@ -1267,97 +1433,262 @@ function qualifiedTable(namespace, schema, table) {
 
 // =============================================================
 // FORMULA TRANSLATOR — Alteryx expression → platform SQL
+// Deterministic: every rewrite is a fixed rule. Anything it cannot map is
+// left in place and tagged with a REVIEW comment so a person (or the
+// optional LLM assist) can finish it.
 // =============================================================
-function translateAlteryxFormula(expr, sql) {
+
+// Alteryx functions with no rule below. If one survives translation, the
+// expression is tagged for review instead of failing silently on the warehouse.
+const ALTERYX_ONLY_FUNCTIONS = [
+  'DateTime\\w*', 'ToDate', 'ToDateTime', 'ToNumber', 'ToString', 'IIF', 'IsEmpty', 'IsNull',
+  'IsNumber', 'IsString', 'IsInteger', 'FindString', 'PadLeft', 'PadRight', 'Substring',
+  'Contains', 'StartsWith', 'EndsWith', 'REGEX_\\w+', 'Switch', 'TitleCase', 'ReplaceChar',
+  'ReplaceFirst', 'GetWord', 'CountWords', 'StripQuotes', 'ReverseString', 'GetVal', 'GetPart',
+  'CharFromInt', 'CharToInt', 'HexToNumber', 'IntToHex', 'UrlEncode', 'MD5_ASCII', 'MD5_UNICODE',
+  'MD5_UTF8', 'UuidCreate', 'RandInt', 'SmartRound', 'CompareDigits', 'ConvertToCodePage',
+  'ConvertFromCodePage', 'Binary\\w+', 'ShiftLeft', 'ShiftRight', 'File\\w+', 'Message',
+  'DecomposeUnicodeForMatch', 'Average', 'Median', 'Mode'
+];
+
+// Split the argument list of the call whose "(" is at openIdx.
+// Respects nested parens and '...', "...", `...` quoting. Returns { args, end } or null.
+function splitCallArgs(s, openIdx) {
+  const args = [];
+  let depth = 0, quote = null, start = openIdx + 1;
+  for (let i = openIdx + 1; i < s.length; i++) {
+    const c = s[i];
+    if (quote) { if (c === quote) quote = null; continue; }
+    if (c === "'" || c === '"' || c === '`') { quote = c; continue; }
+    if (c === '(') depth++;
+    else if (c === ')') {
+      if (depth === 0) {
+        const last = s.slice(start, i).trim();
+        if (last !== '' || args.length > 0) args.push(last);
+        return { args, end: i };
+      }
+      depth--;
+    } else if (c === ',' && depth === 0) { args.push(s.slice(start, i).trim()); start = i + 1; }
+  }
+  return null;
+}
+
+// Rewrite every call to `name` (case-insensitive), innermost and rightmost first,
+// so nested calls are already translated when their parent is rewritten.
+// fn(args) returns replacement text, or null to leave that call untouched.
+function rewriteCalls(s, name, fn) {
+  const re = new RegExp(`(^|[^\\w.\`"])(${name})\\s*\\(`, 'gi');
+  const hits = [];
+  let m;
+  while ((m = re.exec(s)) !== null) {
+    hits.push({ start: m.index + m[1].length, open: re.lastIndex - 1 });
+    re.lastIndex = m.index + m[1].length + 1;
+  }
+  for (let i = hits.length - 1; i >= 0; i--) {
+    const call = splitCallArgs(s, hits[i].open);
+    if (!call) continue;
+    const out = fn(call.args);
+    if (out == null) continue;
+    s = s.slice(0, hits[i].start) + out + s.slice(call.end + 1);
+  }
+  return s;
+}
+
+// Apply fn to the parts of s outside quoted literals and quoted identifiers.
+function mapOutsideQuotes(s, fn) {
+  return s.split(/('(?:[^']|'')*'|"[^"]*"|`[^`]*`)/).map((part, i) => i % 2 ? part : fn(part)).join('');
+}
+
+// Replace top-level (depth 0) occurrences of `+` outside quotes with `||`.
+function topLevelPlusToConcat(s) {
+  let out = '', depth = 0, quote = null;
+  for (const c of s) {
+    if (quote) { if (c === quote) quote = null; out += c; continue; }
+    if (c === "'" || c === '"' || c === '`') { quote = c; out += c; continue; }
+    if (c === '(') depth++;
+    if (c === ')') depth--;
+    out += (c === '+' && depth === 0) ? '||' : c;
+  }
+  return out;
+}
+
+const isLiteral = a => /^'(?:[^']|'')*'$/.test(a);
+const literalValue = a => a.slice(1, -1).replace(/''/g, "'");
+const ALTERYX_UNITS = { year: 'YEAR', month: 'MONTH', week: 'WEEK', day: 'DAY', hour: 'HOUR', minute: 'MINUTE', second: 'SECOND' };
+function dateUnit(arg) {
+  if (!isLiteral(arg)) return null;
+  const u = literalValue(arg).trim().toLowerCase().replace(/s$/, '');
+  return ALTERYX_UNITS[u] || null;
+}
+
+// Alteryx %-style date format → platform format string
+function remapDateFmt(fmt, sql) {
+  const spark = { Y: 'yyyy', y: 'yy', m: 'MM', d: 'dd', e: 'd', H: 'HH', I: 'hh', M: 'mm', S: 'ss', p: 'a',
+                  B: 'MMMM', b: 'MMM', h: 'MMM', A: 'EEEE', a: 'EEE', j: 'DDD' };
+  const snow  = { Y: 'YYYY', y: 'YY', m: 'MM', d: 'DD', H: 'HH24', I: 'HH12', M: 'MI', S: 'SS', p: 'AM',
+                  B: 'MMMM', b: 'MON', h: 'MON', a: 'DY' };
+  const map = sql.dateFormatFmtStyle === 'spark' ? spark : snow;
+  return fmt.replace(/%([A-Za-z])/g, (whole, k) => map[k] || whole);
+}
+
+// opts.stringResult: the formula's output field is a string, so a top-level `+` is concatenation
+function translateAlteryxFormula(expr, sql, opts = {}) {
   if (!expr) return 'NULL';
   let s = expr;
+  const dbx = sql.fieldQuote === '`';
 
-  // 1. Unwrap [Field Name] → quoted identifier or plain name
-  const identifierTokens = new Set();
-  s = s.replace(/\[([^\]]+)\]/g, (_, name) => {
-    if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return name;
-    identifierTokens.add(name);
-    return quoteField(name, sql);
-  });
+  // 0. Alteryx comments (// to end of line) carry no logic
+  s = s.split('\n').map(line => line.replace(/\/\/.*$/, '')).join('\n').trim();
+  if (!s) return 'NULL';
 
-  // 2. Convert double-quoted string literals → single-quoted (both platforms use single quotes for literals)
-  //    Skip anything already produced as a field identifier by step 1
-  if (sql.fieldQuote === '"') {
-    // Snowflake: double-quoted identifiers are already field refs — skip them
-    s = s.replace(/"([^"]*)"/g, (match, inner) => {
-      if (identifierTokens.has(inner)) return match;
-      return `'${inner.replace(/'/g, "''")}'`;
-    });
-  }
-  // Databricks: [Field] became `Field` — double-quotes in remaining text are literals
-  if (sql.fieldQuote === '`') {
-    s = s.replace(/"([^"]*)"/g, (_, inner) => `'${inner.replace(/'/g, "''")}'`);
-  }
+  // 1-2. Split into Alteryx string literals and code. In code, [Field Name] becomes a
+  //      quoted identifier; every literal ("x" or 'x') becomes a single-quoted SQL literal.
+  //      Doing both in one pass keeps brackets inside literals (regex classes) intact.
+  //      Field names may themselves contain quotes ([Mat 100" Steel]), so brackets are tokens too.
+  s = s.split(/(\[[^\]]*\]|"[^"]*"|'[^']*')/).map((part, i) => {
+    if (i % 2 === 0) return part;
+    if (part[0] === '[') return quoteField(part.slice(1, -1), sql);
+    return `'${part.slice(1, -1).replace(/'/g, "''")}'`;
+  }).join('');
 
-  // 3. Control flow
-  s = s.replace(/\bIF\b/gi, 'CASE WHEN').replace(/\bTHEN\b/gi, 'THEN')
-       .replace(/\bELSEIF\b/gi, 'WHEN').replace(/\bENDIF\b/gi, 'END');
+  // 3. Logical operators and control flow (outside literals)
+  s = mapOutsideQuotes(s, part => part
+    .replace(/&&/g, ' AND ').replace(/\|\|/g, ' OR ').replace(/!(?!=)/g, 'NOT ')
+    .replace(/\bELSEIF\b/gi, 'WHEN').replace(/\bIF\b/gi, 'CASE WHEN').replace(/\bENDIF\b/gi, 'END'));
+  // ELSEIF was turned into WHEN before IF, so "CASE WHEN" only opens real IF blocks
 
-  // 4. Conditional IIF — platform-specific function name
-  const iifFn = sql.iifFn || 'IFF';
-  s = s.replace(/\bIif\(([^,]+),\s*([^,]+),\s*([^)]+)\)/gi, `${iifFn}($1, $2, $3)`);
+  // 4. Functions. Each rule is fixed; null means "leave it for review".
+  const castNum = a => sql.castNumberFn.replace('{arg}', a);
+  const castStr = a => sql.castStringFn.replace('{arg}', a);
+  const rules = [
+    // Conditionals and nulls
+    ['IIF',      a => a.length === 3 ? `${sql.iifFn || 'IFF'}(${a[0]}, ${a[1]}, ${a[2]})` : null],
+    ['Switch',   a => {
+      if (a.length < 2) return null;
+      const whens = [];
+      for (let i = 2; i + 1 < a.length; i += 2) whens.push(`WHEN ${a[i]} THEN ${a[i + 1]}`);
+      return `CASE ${a[0]} ${whens.join(' ')} ELSE ${a[1]} END`;
+    }],
+    ['IsNull',   a => a.length === 1 ? `(${a[0]} IS NULL)` : null],
+    ['IsEmpty',  a => a.length === 1 ? `(${a[0]} IS NULL OR ${castStr(a[0])} = '')` : null],
+    ['Null',     a => a.length === 0 ? 'NULL' : null],
+    // Type conversion
+    ['ToNumber', a => a.length >= 1 ? castNum(a[0]) : null],
+    ['ToString', a => a.length === 1 ? castStr(a[0]) : a.length === 2 ? castStr(`ROUND(${a[0]}, ${a[1]})`) : null],
+    ['ToDate',   a => a.length === 1 ? `TO_DATE(${a[0]})` : null],
+    ['ToDateTime', a => a.length === 1 ? `TO_TIMESTAMP(${a[0]})` : null],
+    // Dates
+    ['DateTimeToday', a => a.length === 0 ? sql.currentDate : null],
+    ['DateTimeNow',   a => a.length === 0 ? sql.currentTimestamp : null],
+    ['DateTimeStart', a => a.length === 0 ? sql.currentTimestamp : null],
+    ['DateTimeFirstOfMonth', a => a.length === 0 ? `DATE_TRUNC('MONTH', ${sql.currentDate})` : null],
+    ['DateTimeLastOfMonth',  a => a.length === 0 ? `LAST_DAY(${sql.currentDate})` : null],
+    ['DateTimeYear',   a => a.length === 1 ? `YEAR(${a[0]})` : null],
+    ['DateTimeMonth',  a => a.length === 1 ? `MONTH(${a[0]})` : null],
+    ['DateTimeDay',    a => a.length === 1 ? `DAY(${a[0]})` : null],
+    ['DateTimeHour',   a => a.length === 1 ? `HOUR(${a[0]})` : null],
+    ['DateTimeMinutes', a => a.length === 1 ? `MINUTE(${a[0]})` : null],
+    ['DateTimeSeconds', a => a.length === 1 ? `SECOND(${a[0]})` : null],
+    ['DateTimeAdd',  a => { const u = a.length === 3 && dateUnit(a[2]); return u ? `DATEADD(${u}, ${a[1]}, ${a[0]})` : null; }],
+    // Alteryx DateTimeDiff(a, b) is a minus b, so b is the start date
+    ['DateTimeDiff', a => { const u = a.length === 3 && dateUnit(a[2]); return u ? `DATEDIFF(${u}, ${a[1]}, ${a[0]})` : null; }],
+    ['DateTimeTrim', a => {
+      if (a.length !== 2 || !isLiteral(a[1])) return null;
+      const t = literalValue(a[1]).toLowerCase();
+      if (t === 'firstofmonth' || t === 'month') return `DATE_TRUNC('MONTH', ${a[0]})`;
+      if (t === 'lastofmonth') return `LAST_DAY(${a[0]})`;
+      const u = ALTERYX_UNITS[t.replace(/s$/, '')];
+      return u ? `DATE_TRUNC('${u}', ${a[0]})` : null;
+    }],
+    ['DateTimeParse', a => {
+      if (a.length !== 2 || !isLiteral(a[1])) return null;
+      const fmt = remapDateFmt(literalValue(a[1]), sql);
+      return `${dbx ? 'TO_DATE' : 'TRY_TO_DATE'}(${a[0]}, '${fmt}')`;
+    }],
+    ['DateTimeFormat', a => {
+      if (a.length !== 2 || !isLiteral(a[1])) return null;
+      const f = literalValue(a[1]);
+      // %w = weekday number, 0 = Sunday
+      if (f === '%w') return castStr(dbx ? `DAYOFWEEK(${a[0]}) - 1` : `DAYOFWEEK(${a[0]})`);
+      return sql.dateFormatFn.replace('{arg}', a[0]).replace('{fmt}', `'${remapDateFmt(f, sql)}'`);
+    }],
+    // Strings (Alteryx positions are 0-based, SQL is 1-based)
+    ['FindString', a => a.length === 2 ? `(POSITION(${a[1]} IN ${a[0]}) - 1)` : null],
+    ['Substring',  a => {
+      if (a.length < 2) return null;
+      const start = /^\d+$/.test(a[1]) ? String(Number(a[1]) + 1) : `(${a[1]}) + 1`;
+      return a.length === 3 ? `SUBSTR(${a[0]}, ${start}, ${a[2]})` : `SUBSTR(${a[0]}, ${start})`;
+    }],
+    ['PadLeft',   a => a.length === 3 ? `LPAD(${a[0]}, ${a[1]}, ${a[2]})` : null],
+    ['PadRight',  a => a.length === 3 ? `RPAD(${a[0]}, ${a[1]}, ${a[2]})` : null],
+    ['TitleCase', a => a.length === 1 ? `INITCAP(${a[0]})` : null],
+    ['Trim',      a => a.length === 1 ? `TRIM(${a[0]})` : a.length === 2 ? (dbx ? `TRIM(BOTH ${a[1]} FROM ${a[0]})` : `TRIM(${a[0]}, ${a[1]})`) : null],
+    ['TrimLeft',  a => a.length === 1 ? `LTRIM(${a[0]})` : a.length === 2 ? (dbx ? `TRIM(LEADING ${a[1]} FROM ${a[0]})` : `LTRIM(${a[0]}, ${a[1]})`) : null],
+    ['TrimRight', a => a.length === 1 ? `RTRIM(${a[0]})` : a.length === 2 ? (dbx ? `TRIM(TRAILING ${a[1]} FROM ${a[0]})` : `RTRIM(${a[0]}, ${a[1]})`) : null],
+    ['Length',    a => a.length === 1 ? `LENGTH(${a[0]})` : null],
+    ['Upper',     a => a.length === 1 ? `UPPER(${a[0]})` : null],
+    ['Lower',     a => a.length === 1 ? `LOWER(${a[0]})` : null],
+    ['Left',      a => a.length === 2 ? `LEFT(${a[0]}, ${a[1]})` : null],
+    ['Right',     a => a.length === 2 ? `RIGHT(${a[0]}, ${a[1]})` : null],
+    // Contains/StartsWith/EndsWith ignore case unless the third argument is 0
+    ['Contains',   a => {
+      if (a.length < 2 || a.length > 3) return null;
+      return a[2] === '0' ? `(POSITION(${a[1]} IN ${a[0]}) > 0)` : `(POSITION(LOWER(${a[1]}) IN LOWER(${a[0]})) > 0)`;
+    }],
+    ['StartsWith', a => {
+      if (a.length < 2 || a.length > 3) return null;
+      const [x, t] = a[2] === '0' ? [a[0], a[1]] : [`LOWER(${a[0]})`, `LOWER(${a[1]})`];
+      return `(LEFT(${x}, LENGTH(${t})) = ${t})`;
+    }],
+    ['EndsWith', a => {
+      if (a.length < 2 || a.length > 3) return null;
+      const [x, t] = a[2] === '0' ? [a[0], a[1]] : [`LOWER(${a[0]})`, `LOWER(${a[1]})`];
+      return `(RIGHT(${x}, LENGTH(${t})) = ${t})`;
+    }],
+    // Regex (Alteryx REGEX_Match is a full match and ignores case by default)
+    ['REGEX_Match', a => {
+      if (a.length < 2 || !isLiteral(a[1])) return null;
+      const ci = a[2] !== '0';
+      const pat = literalValue(a[1]).replace(/'/g, "\\'");
+      if (dbx) return `(${a[0]} RLIKE r'${ci ? '(?i)' : ''}^(?:${pat})$')`;
+      return `REGEXP_LIKE(${a[0]}, '${pat.replace(/\\/g, '\\\\')}'${ci ? ", 'i'" : ''})`;
+    }],
+    ['REGEX_Replace', a => {
+      if (!dbx || a.length < 3 || !isLiteral(a[1])) return null;
+      const ci = a[3] !== '0';
+      return `REGEXP_REPLACE(${a[0]}, r'${ci ? '(?i)' : ''}${literalValue(a[1]).replace(/'/g, "\\'")}', ${a[2]})`;
+    }],
+    // Numbers. Alteryx Round(x, 0.01) rounds to a multiple, not to N decimals.
+    ['Round', a => a.length === 2 ? `(ROUND((${a[0]}) / (${a[1]})) * (${a[1]}))` : null],
+    ['Min',   a => a.length >= 2 ? `LEAST(${a.join(', ')})` : null],
+    ['Max',   a => a.length >= 2 ? `GREATEST(${a.join(', ')})` : null],
+  ];
+  for (const [name, fn] of rules) s = rewriteCalls(s, name, fn);
 
-  // 5. DateTime functions — date format style differs by platform
-  function remapDateFmt(fmt) {
-    if (sql.dateFormatFmtStyle === 'spark') {
-      return fmt.replace(/%Y/g,'yyyy').replace(/%y/g,'yy').replace(/%m/g,'MM').replace(/%d/g,'dd')
-                .replace(/%H/g,'HH').replace(/%M/g,'mm').replace(/%S/g,'ss');
-    }
-    return fmt; // Snowflake uses format strings as-is
-  }
-  const dateFmtFn = sql.dateFormatFn
-    .replace('{arg}', '$1').replace('{fmt}', "'$2'");
-  s = s.replace(/DateTimeParse\(([^,]+),\s*'([^']+)'\)/gi, (_, a, f) => `TRY_TO_DATE(${a}, '${remapDateFmt(f)}')`.replace('TRY_TO_DATE', sql.fieldQuote === '`' ? 'TO_DATE' : 'TRY_TO_DATE'))
-       .replace(/DateTimeYear\(([^)]+)\)/gi,   'YEAR($1)')
-       .replace(/DateTimeMonth\(([^)]+)\)/gi,  'MONTH($1)')
-       .replace(/DateTimeDay\(([^)]+)\)/gi,    'DAY($1)')
-       .replace(/DateTimeFormat\(([^,]+),\s*'([^']+)'\)/gi, (_, a, f) => {
-         return sql.dateFormatFn.replace('{arg}', a.trim()).replace('{fmt}', `'${remapDateFmt(f)}'`);
-       })
-       .replace(/DateTimeToday\(\)/gi, sql.currentDate)
-       .replace(/DateTimeNow\(\)/gi,   sql.currentTimestamp);
+  // 5. String concatenation. A `+` next to a string literal is always concatenation;
+  //    when the output field is a string, every top-level `+` is.
+  const parts = s.split(/('(?:[^']|'')*'|"[^"]*"|`[^`]*`)/);
+  const isStr = i => i >= 0 && i < parts.length && /^'/.test(parts[i]);
+  s = parts.map((part, i) => {
+    if (i % 2) return part;
+    if (isStr(i - 1)) part = part.replace(/^\s*\+\s*/, ' || ');
+    if (isStr(i + 1)) part = part.replace(/\s*\+\s*$/, ' || ');
+    return part;
+  }).join('');
+  if (opts.stringResult) s = topLevelPlusToConcat(s);
 
-  // 6. String functions
-  s = s.replace(/\bTrimLeft\(([^,]+),\s*'([^']*)'\)/gi,  sql.fieldQuote === '`' ? "LTRIM('$2', $1)" : "LTRIM($1, '$2')")
-       .replace(/\bTrimLeft\(([^)]+)\)/gi,   'LTRIM($1)')
-       .replace(/\bTrimRight\(([^,]+),\s*'([^']*)'\)/gi, sql.fieldQuote === '`' ? "RTRIM('$2', $1)" : "RTRIM($1, '$2')")
-       .replace(/\bTrimRight\(([^)]+)\)/gi,  'RTRIM($1)')
-       .replace(/\bTrim\(([^)]+)\)/gi,       'TRIM($1)')
-       .replace(/\bLeft\(([^,]+),\s*(\d+)\)/gi,  'LEFT($1, $2)')
-       .replace(/\bRight\(([^,]+),\s*(\d+)\)/gi, 'RIGHT($1, $2)')
-       .replace(/\bMid\(([^,]+),\s*(\d+),\s*(\d+)\)/gi, 'SUBSTR($1, $2, $3)')
-       .replace(/\bLength\(([^)]+)\)/gi,     'LENGTH($1)')
-       .replace(/\bUpper\(([^)]+)\)/gi,      'UPPER($1)')
-       .replace(/\bLower\(([^)]+)\)/gi,      'LOWER($1)');
-
-  // Contains — platform differs slightly
-  if (sql.fieldQuote === '`') {
-    s = s.replace(/\bContains\(([^,]+),\s*"([^"]+)"\)/gi, "($1 LIKE '%$2%')")
-         .replace(/\bContains\(([^,]+),\s*'([^']+)'\)/gi, "($1 LIKE '%$2%')");
-  } else {
-    s = s.replace(/\bContains\(([^,]+),\s*'([^']+)'\)/gi,  "CONTAINS($1, '$2')")
-         .replace(/\bContains\(([^,]+),\s*"([^"]+)"\)/gi,  "CONTAINS($1, '$2')");
-  }
-
-  // 7. String concatenation: + → ||
-  const concatPattern = /(\w+|'[^']*'|`[^`]*`|"[^"]*")\s*\+\s*(\w+|'[^']*'|`[^`]*`|"[^"]*")/g;
-  let prev;
-  do { prev = s; s = s.replace(concatPattern, '$1 || $2'); } while (s !== prev);
-
-  // 8. Type conversion
-  s = s.replace(/\bToNumber\(([^)]+)\)/gi, sql.castNumberFn.replace('{arg}', '$1'))
-       .replace(/\bToString\(([^)]+)\)/gi, sql.castStringFn.replace('{arg}', '$1'));
-
-  // 9. Null / empty checks
-  s = s.replace(/\bIsNull\(([^)]+)\)/gi,  '($1 IS NULL)')
-       .replace(/\bIsEmpty\(([^)]+)\)/gi, "($1 IS NULL OR $1 = '')");
-
+  // 6. Anything Alteryx-specific that is left gets a REVIEW tag
+  const leftovers = untranslatedFunctions(s);
+  if (leftovers.length) s += ` /* REVIEW: Alteryx function not translated: ${leftovers.join(', ')} */`;
   return s;
+}
+
+// Alteryx-only function names still present in translated SQL (outside literals)
+function untranslatedFunctions(s) {
+  const found = new Set();
+  const re = new RegExp(`(^|[^\\w.])(${ALTERYX_ONLY_FUNCTIONS.join('|')})\\s*\\(`, 'gi');
+  mapOutsideQuotes(s, part => { let m; while ((m = re.exec(part)) !== null) found.add(m[2]); return part; });
+  return [...found];
 }
 
 // Alteryx filter expressions use the same syntax as formulas ([Field], "literal", IIF, IsEmpty)
@@ -1962,7 +2293,9 @@ function generateSilverSQL(state, cfg, sql) {
   });
 
   silverFormulas.forEach(f => {
-      lines.push(`    ${translateAlteryxFormula(f.expression, sql)} AS ${quoteField(f.field, sql)},  -- formula`);
+      const expr = translateAlteryxFormula(f.expression, sql, { stringResult: /string/i.test(f.type || '') });
+      const note = f.multiRow ? '  -- REVIEW: Multi-Row Formula (references other rows); rewrite with LAG/LEAD' : '  -- formula';
+      lines.push(`    ${expr} AS ${quoteField(f.field, sql)},${note}`);
   });
 
   // Qualify each column with the alias of the first joined source that carries it,
@@ -2425,6 +2758,7 @@ function addFileToList(filename, parsed) {
         <span class="stat-chip">⚙️ ${parsed.formulas.length} formulas</span>
         <span class="stat-chip">📊 ${parsed.aggregations.length} aggs</span>
         ${parsed.macroRefs.length > 0 ? `<span class="stat-chip" style="color:#7C3AED">⚗️ ${parsed.macroRefs.length} macro refs</span>` : ''}
+        ${openReviewCount(parsed) > 0 ? `<span class="stat-chip" style="color:#92400E;background:#FFFBEB;border-color:#FCD34D">🔎 ${openReviewCount(parsed)} to review</span>` : ''}
       </div>` : ''}
     </div>
     <button class="btn btn-danger btn-sm btn-icon" onclick="removeFile('${filename}')" title="Remove">✕</button>`;
@@ -2610,6 +2944,8 @@ function renderExport() {
     ? aggWfs.map(w => `<div class="export-file">📄 <span>${sanitizeId(w.name)}_gold.sql</span></div>`).join('')
     : '<div style="font-size:12px;color:#9CA3AF">No aggregations found in workflows</div>';
 
+  renderReviewList();
+
   const mvCard = document.getElementById('export-card-metricviews');
   const mvBtn  = document.getElementById('preview-btn-metricviews');
   if (mvCard) mvCard.style.display = SQL_CONFIG.metricViews ? '' : 'none';
@@ -2619,6 +2955,47 @@ function renderExport() {
       ? aggWfs.flatMap(w => consolidateGoldAggregations(w).map(g => `<div class="export-file">🧭 <span>${metricViewName(g.goldName)}</span></div>`)).join('')
       : '<div style="font-size:12px;color:#9CA3AF">No aggregations found in workflows</div>';
   }
+}
+
+function openReviewCount(parsed) {
+  return (parsed.reviewItems || []).filter(i => i.impact !== 'skip').length;
+}
+
+function escapeHtml(t) {
+  return String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+// Export tab: every tool that was not converted, grouped, with what to do about it
+function renderReviewList() {
+  const card  = document.getElementById('export-review');
+  const items = collectReviewItems(state);
+  if (!card) return;
+  if (items.length === 0) { card.style.display = 'none'; return; }
+  card.style.display = '';
+  const nReview = items.filter(i => i.impact === 'review').length;
+  const nManual = items.filter(i => i.impact === 'manual').length;
+  const nSkip   = items.length - nReview - nManual;
+  document.getElementById('export-review-summary').innerHTML =
+    `Everything else was converted to SQL by fixed rules, in this browser, with nothing sent anywhere. ` +
+    `<strong>${nReview}</strong> tool${nReview === 1 ? '' : 's'} change results and need a finish, ` +
+    `<strong>${nManual}</strong> have no SQL equivalent, and ${nSkip} were skipped on purpose. ` +
+    `Formulas with a function that has no fixed rule carry a <code>REVIEW:</code> comment in the SQL.`;
+  const labels = { review: 'Changes results', manual: 'No SQL equivalent', skip: 'Safe to skip' };
+  document.getElementById('export-review-table').innerHTML =
+    '<tr><th>Tool</th><th>Impact</th><th>Count</th><th>What to do</th><th>Workflows</th></tr>' +
+    summarizeReviewItems(items).map(g => `<tr class="impact-${g.impact}">
+      <td><strong>${escapeHtml(g.label)}</strong></td>
+      <td><span class="impact-pill ${g.impact}">${labels[g.impact]}</span></td>
+      <td>${g.count}</td>
+      <td>${escapeHtml(g.action)}</td>
+      <td>${g.workflows.map(escapeHtml).join(', ')}</td></tr>`).join('');
+}
+
+function downloadReview() {
+  const cfg = getConfig();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([reviewMarkdown(state, cfg)], { type: 'text/markdown' }));
+  a.download = `${cfg.clientName || 'client'}_REVIEW.md`; a.click();
 }
 
 // =============================================================
@@ -2658,6 +3035,7 @@ async function downloadAllZip() {
   folder.folder('Silver').file(`${cfg.clientName}_silver.sql`, generateSilverSQL(state, cfg, SQL_CONFIG));
   folder.folder('Gold').file(`${cfg.clientName}_gold.sql`,   generateGoldSQL(state, cfg, SQL_CONFIG));
   if (SQL_CONFIG.metricViews) folder.folder('MetricViews').file(`${cfg.clientName}_metric_views.sql`, generateMetricViewSQL(state, cfg, SQL_CONFIG));
+  folder.file('REVIEW.md', reviewMarkdown(state, cfg));
   folder.file('session.json', JSON.stringify({ workflows: state.workflows, macros: state.macros, catalog: state.catalog, config: cfg }, null, 2));
   const blob = await zip.generateAsync({ type: 'blob' });
   const a = document.createElement('a');

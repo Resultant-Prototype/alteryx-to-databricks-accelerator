@@ -66,7 +66,7 @@
     "scdMergePattern": "update_insert",
     "iifFn": "IF",
     "castStringFn": "CAST({arg} AS STRING)",
-    "castNumberFn": "CAST({arg} AS DOUBLE)",
+    "castNumberFn": "TRY_CAST({arg} AS DOUBLE)",
     "containsFn": "({col} LIKE '%{val}%')",
     "reportMonthFmt": "DATE_FORMAT(CURRENT_DATE(), 'yyyy-MM')",
     "reportMonthFilter": "DATE_FORMAT(CURRENT_DATE(), 'yyyy-MM')",
